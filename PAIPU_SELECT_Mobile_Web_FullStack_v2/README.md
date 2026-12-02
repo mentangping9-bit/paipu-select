@@ -1,5 +1,18 @@
 # PAIPU SELECT application
 
+## v3.12.2 · operator lookup limits
+
+The operator may add a minimum interval (20–600 seconds) or pause new lookups
+for 1–18,000 seconds. Clearing the pause takes effect on the next request;
+the default interval can be restored separately. Public cache hits and local
+JSON uploads remain available in operation mode. Both ordinary requests and
+the single-replay operator test respect the operator pause.
+
+The settings are independent from the provider/account holds, scheduled
+admission history, and maintenance mode. Operator changes use a short row
+lock in the existing encrypted DB and survive restarts. No new schema,
+scheduled job, or environment variable is needed.
+
 ## v3.12.1 · operator replay test
 
 The protected dashboard accepts a shared Mahjong Soul URL and runs one lookup

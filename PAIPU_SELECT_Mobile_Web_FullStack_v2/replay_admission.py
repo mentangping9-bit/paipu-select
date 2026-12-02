@@ -226,6 +226,8 @@ class ReplayQueue:
         self.max_account_attempts = max(1, min(20, max_account_attempts))
         self.metadata = metadata or (lambda:{})
         self.provider_pause_until = 0
+        self.operator_interval_until = 0
+        self.operator_interval_revision = 0
         self.condition = threading.Condition(admission.lock)
         self.pending = deque()
         self.jobs = OrderedDict()
@@ -262,7 +264,7 @@ class ReplayQueue:
         marks = self.admission.upstream_marks
         while marks and marks[0] <= now-60:
             marks.popleft()
-        delay = max(0, self.pause_until-now)
+        delay = max(0, self.pause_until-now, self.operator_interval_until-now)
         if self.last_start is not None:
             delay = max(delay, self.last_start+self.spacing-now)
         if len(marks) >= self.admission.global_per_minute:
@@ -364,6 +366,13 @@ class ReplayQueue:
             self._finish_waiting(status, error)
             self.condition.notify_all()
 
+    def reset_operator_interval(self):
+        with self.condition:
+            # Reevaluate only the adjustable pacing rule against the DB.
+            self.operator_interval_until = 0
+            self.operator_interval_revision += 1
+            self.condition.notify_all()
+
     def ticket_metadata(self, ticket, visitor):
         with self.condition:
             pair = self.tickets.get(ticket)
@@ -398,6 +407,7 @@ class ReplayQueue:
                 job['attempts'] += 1
                 fetch = job['fetch']
                 generation = self.cancelled[0]
+                interval_revision = self.operator_interval_revision
             retry = False
             account_retry = False
             try:
@@ -417,6 +427,14 @@ class ReplayQueue:
                         self.pause_until=max(self.pause_until,self.admission.clock()+exc.retry_after)
                     job['attempts']-=1
                     retry=True
+                elif isinstance(exc, ReplayLimited) and exc.code == 'OPERATOR_REPLAY_INTERVAL':
+                    now = self.admission.clock()
+                    if exc.retry_after < self.max_wait-(now-job['submitted']):
+                        with self.condition:
+                            if interval_revision == self.operator_interval_revision:
+                                self.operator_interval_until = now+exc.retry_after
+                        job['attempts'] -= 1
+                        retry = True
                 elif isinstance(exc,ReplayLimited) and exc.code=='UPSTREAM_REPLAY_LIMITED':
                     with self.condition:
                         self.provider_pause_until=max(self.provider_pause_until,self.admission.clock()+exc.retry_after)
@@ -474,5 +492,5 @@ class ReplayQueue:
                 self.running = None
                 self._prune()
                 self.condition.notify_all()
-                if error and error.get('code') in ('SERVER_CONGESTED', 'SERVICE_MAINTENANCE'):
+                if error and error.get('code') in ('SERVER_CONGESTED', 'SERVICE_MAINTENANCE', 'OPERATOR_REPLAY_PAUSED'):
                     self._finish_waiting(status, error)

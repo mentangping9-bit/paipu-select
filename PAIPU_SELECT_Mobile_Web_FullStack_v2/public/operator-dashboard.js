@@ -125,7 +125,8 @@ function render(data){
  const flow=$('operatorFlow');flow.replaceChildren();
  if(data.protection?.paused)flow.append(badge(t('신규 조회 중단 · {n}분',{n:Math.ceil(data.protection.retry_after/60)}),'warn'));
  flow.append(badge(t('처리 {slot}',{slot:data.active_slot?'#'+data.active_slot:'—'})),badge(t('다음 {slot}',{slot:data.next_slot?'#'+data.next_slot:'—'})));
- if(data.scheduler?.enabled)flow.append(badge(t('조회 간격 {n}초',{n:data.scheduler.interval_seconds})));
+ const interval=Math.max(data.scheduler?.interval_seconds||0,data.protection?.operator_limits?.interval_seconds||0);
+ if(interval)flow.append(badge(t('조회 간격 {n}초',{n:interval})));
  $('usageInfo').textContent=(data.usage_started_at?t('집계 시작: {time} · 한국시간 기준',{time:date(data.usage_started_at)}):t('첫 조회부터 집계됩니다.'))+' '+t('캐시 재사용·대기열 확인·이메일 인증은 제외됩니다. 성공·실패는 처리 완료일 기준입니다.')+(data.usage_persistent?'':' '+t('메모리 통계: 서버 재시작 시 초기화됩니다.'));
  $('accountUsage').hidden=false;renderTrend();renderAccounts();selectedAccount();
 }

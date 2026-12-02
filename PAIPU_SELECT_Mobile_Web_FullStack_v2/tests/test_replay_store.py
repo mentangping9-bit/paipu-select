@@ -31,7 +31,7 @@ class CacheDatabase(SimulatedDatabase):
             if sql.startswith('SELECT ciphertext,extract(epoch'):
                 return Rows([(db.ciphertext,db.now)])
             if 'clock_timestamp' in sql and sql.startswith('SELECT extract'):
-                assert connection.locked
+                assert connection.locked or connection.row_locked
                 return Rows([(db.now,)])
             if 'paipu_private.replay_cache' not in sql:
                 return execute(sql,params)

@@ -65,6 +65,25 @@
             <button id="operatorModeBtn" type="button" class="btn outline"></button>
             <p id="operatorModeNote" class="operator-caption"></p>
           </section>
+          <details id="operatorLimitPanel" class="operator-limit-card operator-data" hidden>
+            <summary><span>조회 제한 설정</span><span id="operatorLimitBadge" class="operator-badge"></span></summary>
+            <div class="operator-limit-grid">
+              <form id="operatorIntervalForm" class="operator-limit-form">
+                <label for="operatorIntervalInput">신규 조회 최소 간격 (초)</label>
+                <input id="operatorIntervalInput" type="number" inputmode="numeric" min="20" max="600" step="1" required>
+                <button id="operatorIntervalSave" type="submit" class="btn outline">간격 저장</button>
+                <button id="operatorIntervalReset" type="button" class="btn outline">기본 간격</button>
+              </form>
+              <form id="operatorPauseForm" class="operator-limit-form">
+                <label for="operatorPauseInput">수동 중단 시간 (초)</label>
+                <input id="operatorPauseInput" type="number" inputmode="numeric" min="1" max="18000" step="1" value="300" required>
+                <button id="operatorPauseApply" type="submit" class="btn outline">조회 중단</button>
+                <button id="operatorPauseRelease" type="button" class="btn outline">수동 중단 즉시 해제</button>
+              </form>
+            </div>
+            <p id="operatorProviderHold" class="operator-caption" hidden></p>
+            <p class="operator-caption">작혼의 조회 제한과 계정별 보호 대기는 그대로 적용됩니다.</p>
+          </details>
           <section id="operatorReplayPanel" class="operator-block operator-replay" aria-labelledby="operatorReplayTitle" hidden>
             <div class="operator-section-head"><h3 id="operatorReplayTitle">패보 조회 테스트</h3></div>
             <p class="operator-caption">점검 중에도 조회 계정 하나로 실제 작혼 패보를 가져와 변환합니다. 기존 조회 제한은 그대로 적용됩니다.</p>

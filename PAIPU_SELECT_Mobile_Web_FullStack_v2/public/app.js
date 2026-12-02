@@ -19,7 +19,8 @@ function updateConvertButton(){
 }
 function setReplayCooldown(data,response){
  if(data.code==='ACCOUNT_LOAD_LIMITED')return; // Local budgeting must not block cached replays.
- if(data.code==='SERVER_CONGESTED'){globalThis.PaipuServiceStatus.pause(data);return;} // Stored replays must remain usable.
+ if(['SERVER_CONGESTED','OPERATOR_REPLAY_PAUSED'].includes(data.code)){globalThis.PaipuServiceStatus.pause(data);return;}
+ if(data.code==='OPERATOR_REPLAY_INTERVAL')return; // A change to the server's interval applies to the next request.
  const seconds=Number(data.retry_after||response.headers.get('Retry-After'));
  if(!Number.isFinite(seconds)||seconds<1||seconds>3600)return;
  retryUntil=Date.now()+Math.ceil(seconds)*1000;clearInterval(retryTimer);
@@ -30,6 +31,7 @@ let rounds = []; let chosen = new Set(); let mode = 'url'; let latestFile = ''; 
 let koreanServerReady = null; let authenticated = false; let sharedReady = false; let serviceSetup = false;
 let managedAccounts=false, accountSnapshot=null, authBusy=false, editing=false;
 let operatorReplay=null, operatorReplayId=0, operatorPreview=false;
+let operatorLimits=null, operatorLimitTimer=0, manualUntil=0, providerUntil=0;
 const operatorMode = new URL(location.href).searchParams.get('setup') === '1';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
 function showMaintenance(enabled){
@@ -184,6 +186,10 @@ function apiError(data,status){
  }
  if(data.code==='ACCOUNT_LOAD_LIMITED')return t('계정 보호를 위해 신규 조회를 조절하고 있습니다. {n}초 후 다시 시도해 주세요. 저장된 패보와 JSON 파일은 계속 이용할 수 있습니다.',{n:Math.max(1,Math.ceil(Number(data.retry_after)||1))});
  if(data.code==='UPSTREAM_REPLAY_LIMITED')return t('작혼의 패보 조회 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.');
+ if(data.code==='OPERATOR_REPLAY_PAUSED'||data.code==='OPERATOR_REPLAY_INTERVAL'){
+  const seconds=Math.max(1,Math.ceil(Number(data.retry_after)||1));
+  return i18n.error(data.error)+' '+t('{time} 후 다시 시도할 수 있습니다.',{time:t('{n}초',{n:seconds})});
+ }
  if(data.code==='REPLAY_QUEUE_EXPIRED')return t('대기 요청이 만료되었거나 서버가 재시작됐습니다. 다시 접수해 주세요.');
  if(data.code==='REPLAY_QUEUE_FULL')return t('대기열이 가득 찼습니다. 잠시 후 다시 접수해 주세요.');
  if(data.code==='REPLAY_ALREADY_QUEUED')return t('이미 접수한 패보를 처리 중입니다. 완료 후 다른 패보를 접수해 주세요.');
@@ -291,7 +297,55 @@ function renderAccounts(data, preferred){
  if(serviceSetup)fillAccountOptions(preferred);
  globalThis.PaipuOperatorDashboard.render(data);
  renderOperatorReplay();
+ renderOperatorLimits(data.protection?.operator_limits);
 }
+function updateOperatorLimitTimer(){
+ if(!operatorLimits)return;
+ const now=performance.now(), remain=until=>Math.max(0,Math.ceil((until-now)/1000));
+ const manual=remain(manualUntil), provider=remain(providerUntil);
+ const badge=$('operatorLimitBadge');
+ badge.textContent=manual?t('수동 중단 {n}초 남음',{n:manual}):t('수동 중단 없음');
+ badge.className='operator-badge '+(manual?'warn':'');
+ $('operatorPauseRelease').disabled=!manual||editing;
+ $('operatorProviderHold').hidden=!provider;
+ $('operatorProviderHold').textContent=provider?t('작혼 보호 대기 {n}초 남음',{n:provider}):'';
+ if(!manual&&!provider){clearInterval(operatorLimitTimer);operatorLimitTimer=0;}
+}
+function renderOperatorLimits(data){
+ $('operatorLimitPanel').hidden=!operatorMode||!accountSnapshot?.controls||!data;
+ if(data!==operatorLimits){
+  clearInterval(operatorLimitTimer);operatorLimitTimer=0;
+  operatorLimits=data;
+  if(data){
+   const now=performance.now();
+   manualUntil=now+data.manual_retry_after*1000;
+   providerUntil=now+data.provider_retry_after*1000;
+   const interval=$('operatorIntervalInput');
+   interval.value=String(data.interval_seconds);
+   interval.min=String(data.default_interval_seconds);interval.max=String(data.max_interval_seconds);
+   $('operatorPauseInput').max=String(data.max_pause_seconds);
+   if(data.manual_retry_after||data.provider_retry_after)operatorLimitTimer=setInterval(updateOperatorLimitTimer,1000);
+  }
+ }
+ updateOperatorLimitTimer();
+}
+function changeOperatorLimit(action,button,seconds){
+ if(!operatorLimits)return;
+ return editOperator('replay-limits',{action,seconds},button,result=>{
+  renderAccounts({...accountSnapshot,protection:{...accountSnapshot.protection,operator_limits:result.operator_limits}});
+  toast(action==='interval'?'조회 간격을 저장했습니다.':action==='pause'?'신규 조회를 일시 중단했습니다.':'수동 중단을 해제했습니다.');
+ });
+}
+$('operatorIntervalForm').onsubmit=event=>{
+ event.preventDefault();
+ if(event.currentTarget.reportValidity())return changeOperatorLimit('interval',$('operatorIntervalSave'),$('operatorIntervalInput').valueAsNumber);
+};
+$('operatorIntervalReset').onclick=()=>changeOperatorLimit('interval',$('operatorIntervalReset'),operatorLimits?.default_interval_seconds);
+$('operatorPauseForm').onsubmit=event=>{
+ event.preventDefault();
+ if(event.currentTarget.reportValidity())return changeOperatorLimit('pause',$('operatorPauseApply'),$('operatorPauseInput').valueAsNumber);
+};
+$('operatorPauseRelease').onclick=()=>changeOperatorLimit('resume',$('operatorPauseRelease'));
 function clearOperatorPreview(){
  if(!operatorPreview)return;
  operatorPreview=false;rounds=[];chosen=new Set();latestFile='';
@@ -322,6 +376,7 @@ function renderOperatorReplay(){
         didNotStart?t('조회가 시작되지 않았습니다.'):t('조회 결과를 확인하지 못했습니다.');
   if(d?.code==='SERVER_CONGESTED')message=t('전체 조회가 일시 중단돼 테스트할 수 없습니다.');
   else if(d?.code==='ACCOUNT_LOAD_LIMITED')message=t('보호 대기');
+  else if(d?.code==='OPERATOR_REPLAY_PAUSED'||d?.code==='OPERATOR_REPLAY_INTERVAL')message=i18n.error(d.error);
   else message=d?apiError(d,error.httpStatus):operatorReplay.submitted?
        t('변환 서버에 연결할 수 없습니다.'):i18n.error(error.message);
   if(d?.server_code===540)message+=' ('+t('코드 {n}',{n:540})+')';
@@ -375,6 +430,7 @@ $('operatorKeyInput').addEventListener('keydown',event=>{if(event.key==='Enter'&
 $('operatorKeyInput').addEventListener('input',()=>{
  accountSnapshot=null;clearError();hidePendingCode();globalThis.PaipuOperatorDashboard.clear();
  operatorReplayId++;operatorReplay=null;clearOperatorPreview();$('operatorReplayForm').reset();renderOperatorReplay();
+ renderOperatorLimits(null);$('operatorLimitPanel').open=false;$('operatorPauseForm').reset();
  $('operatorAddForm').reset();$('operatorAddAccount').open=false;
  if(managedAccounts)fillAccountOptions();
 });
@@ -390,6 +446,7 @@ async function editOperator(path, data, button, after){
  finally{
   editing=false;
   button.disabled=button===$('operatorAddBtn')&&accountSnapshot?.accounts.length>=accountSnapshot?.controls?.capacity;
+  updateOperatorLimitTimer();
  }
 }
 $('operatorModeBtn').onclick=()=>{

@@ -1,17 +1,39 @@
 """Shared, bounded replay safeguards. No provider calls or background timers."""
 import math
-from postgres_vault import VaultCorrupt
+from postgres_vault import REPLAY_CONTROLS_KEY, VaultCorrupt
 
 PER_MINUTE = 3
 MIN_INTERVAL = 20
 ACCOUNT_REST = 5*3600
 LOCKED_THRESHOLD = 17
 CIRCUIT_REST = 5*3600
+OPERATOR_MAX_INTERVAL = 600
+OPERATOR_MAX_PAUSE = CIRCUIT_REST
+OPERATOR_PAUSE_MESSAGE = '운영자가 신규 패보 조회를 일시 중단했습니다.'
 CONGESTION_MESSAGE = '안정적인 서비스 제공을 위해 새로운 패보 조회를 일시적으로 중단했습니다. 안내된 시간 이후 다시 이용해 주세요.'
 
 
 def valid_time(value):
     return type(value) in (int,float) and math.isfinite(value) and value>=0
+
+
+def controls(saved):
+    value = (saved or {}).get(REPLAY_CONTROLS_KEY, {'interval_seconds': MIN_INTERVAL, 'pause_until': 0})
+    if (not isinstance(value, dict) or set(value) != {'interval_seconds', 'pause_until'} or
+            not valid_interval(value['interval_seconds']) or not valid_time(value['pause_until'])):
+        raise VaultCorrupt('운영자 조회 제한 형식이 올바르지 않습니다.')
+    return value
+
+
+def valid_interval(seconds):
+    return type(seconds) is int and MIN_INTERVAL <= seconds <= OPERATOR_MAX_INTERVAL
+
+
+def controls_view(value, protection, now):
+    return {'interval_seconds': value['interval_seconds'], 'default_interval_seconds': MIN_INTERVAL,
+            'max_interval_seconds': OPERATOR_MAX_INTERVAL, 'max_pause_seconds': OPERATOR_MAX_PAUSE,
+            'manual_retry_after': max(0, math.ceil(value['pause_until']-now)),
+            'provider_retry_after': max(0, math.ceil(max(protection['pause_until'], protection['circuit_until'])-now))}
 
 
 def state(value=None):
@@ -31,10 +53,12 @@ def state(value=None):
     return value
 
 
-def guard(value,now,*,limit=PER_MINUTE,min_interval=MIN_INTERVAL,admit=False):
+def guard(value,now,*,limit=PER_MINUTE,min_interval=MIN_INTERVAL,admit=False,operator=None):
     from replay_admission import ReplayLimited
     if value['circuit_until']>now:
         raise ReplayLimited('SERVER_CONGESTED',value['circuit_until']-now,503)
+    if operator and operator['pause_until']>now:
+        raise ReplayLimited('OPERATOR_REPLAY_PAUSED',operator['pause_until']-now,503)
     if value['pause_until']>now:
         raise ReplayLimited('UPSTREAM_REPLAY_LIMITED',value['pause_until']-now)
     if not admit:return
@@ -43,6 +67,10 @@ def guard(value,now,*,limit=PER_MINUTE,min_interval=MIN_INTERVAL,admit=False):
         raise ReplayLimited('SERVICE_RATE_LIMITED',marks[0]+60-now)
     if value['last_started_at'] is not None and now<value['last_started_at']+min_interval:
         raise ReplayLimited('SERVICE_RATE_LIMITED',value['last_started_at']+min_interval-now)
+    if operator and operator['interval_seconds']>MIN_INTERVAL and value['last_started_at'] is not None:
+        due = value['last_started_at']+operator['interval_seconds']
+        if due>now:
+            raise ReplayLimited('OPERATOR_REPLAY_INTERVAL',due-now)
     value['marks']=marks+[now];value['last_started_at']=now
 
 

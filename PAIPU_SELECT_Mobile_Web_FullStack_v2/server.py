@@ -30,7 +30,8 @@ from service_account import ServiceAccount, SessionVault, SlotVault, AccountPool
 from postgres_vault import PostgresVault, VaultBusy, VaultCorrupt, VaultUnavailable
 from operator_config import AccountChanged, AccountRegistry, MaintenanceMode, ServiceMode
 from replay_admission import ReplayAdmission, ReplayLimited, ReplayQueue
-from replay_policy import PER_MINUTE, MIN_INTERVAL, ACCOUNT_REST, CIRCUIT_REST, LOCKED_THRESHOLD, CONGESTION_MESSAGE
+from replay_policy import (PER_MINUTE, MIN_INTERVAL, ACCOUNT_REST, CIRCUIT_REST, LOCKED_THRESHOLD,
+                           CONGESTION_MESSAGE, OPERATOR_PAUSE_MESSAGE)
 from game_runtime import GameRuntime
 from majsoul_client import GameConnections
 
@@ -66,6 +67,7 @@ replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else
 game_runtime = GameRuntime()
 game_connections = GameConnections()
 operator_replay_lock = threading.Lock()
+operator_limit_lock = threading.Lock()
 
 
 class RateLimited(ValueError):
@@ -321,9 +323,11 @@ def public_fetch_error(error: Exception) -> tuple[int, dict]:
     if isinstance(error, MaintenanceMode):
         return 503, MAINTENANCE_ERROR
     if isinstance(error,ReplayLimited):
+        messages = {'SERVER_CONGESTED': CONGESTION_MESSAGE, 'OPERATOR_REPLAY_PAUSED': OPERATOR_PAUSE_MESSAGE,
+                    'OPERATOR_REPLAY_INTERVAL': '설정된 신규 조회 간격이 아직 지나지 않았습니다.'}
         return error.status, {'code':error.code,'retry_after':error.retry_after,
             'retry_at':time.time()+error.retry_after,
-            'error':CONGESTION_MESSAGE if error.code=='SERVER_CONGESTED' else '요청이 많습니다. 안내된 시간 후 다시 시도해 주세요.'}
+            'error':messages.get(error.code, '요청이 많습니다. 안내된 시간 후 다시 시도해 주세요.')}
     if isinstance(error, AccountsCooling):
         return 429, {'code':'UPSTREAM_REPLAY_LIMITED', 'retry_after':error.retry_after,
                      'error':'조회 계정이 쉬는 중입니다. 대기 후 다시 시도해 주세요.'}
@@ -445,6 +449,11 @@ class PublicServiceStatus:
         self.until = 0
         self.checked_at = None
         self.available = False
+        self.reason = None
+
+    def invalidate(self):
+        with self.lock:
+            self.checked_at = None
 
     def read(self):
         import math
@@ -459,12 +468,14 @@ class PublicServiceStatus:
                             remaining = max(0, replay_admission.policy_state['circuit_until'] - replay_admission.clock())
                         snapshot = {'retry_after': remaining}
                     self.until = now + max(0, float(snapshot['retry_after']))
+                    self.reason = snapshot.get('pause_reason')
                     self.available = True
                 except (VaultUnavailable, VaultBusy, VaultCorrupt):
                     self.available = False
                 self.checked_at = now
             remaining = max(0, math.ceil(self.until - now))
-            return self.available, {'paused': remaining > 0, 'retry_after': remaining}
+            return self.available, {'paused': remaining > 0, 'retry_after': remaining,
+                **({'pause_reason': self.reason} if remaining and self.reason else {})}
 
 
 public_service_status = PublicServiceStatus()
@@ -674,7 +685,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.12.1',
+                                  'version': '3.12.2',
                                   # Render probes this route even without a visitor.
                                   # Use /api/service/status for the authoritative mode.
                                   'maintenance': service_mode.enabled if service_mode else MAINTENANCE,
@@ -749,7 +760,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(status, data, **kwargs)
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts',
                           '/api/operator/mode', '/api/operator/accounts/add', '/api/operator/accounts/delete',
-                          '/api/operator/replay-test', '/api/convert'):
+                          '/api/operator/replay-test', '/api/operator/replay-limits', '/api/convert'):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
             body = self._read_request()
@@ -764,6 +775,20 @@ class Handler(SimpleHTTPRequestHandler):
                     status, data = operator_replay_test(body.get('url'))
                     headers = {'Retry-After': data['retry_after']} if data.get('retry_after') else None
                     return self.json_reply(status, data, headers=headers)
+                if action == '/api/operator/replay-limits':
+                    if not replay_admission.durable:
+                        raise VaultUnavailable('조회 설정을 변경하려면 DB 저장소가 필요합니다.')
+                    operation = body.get('action')
+                    with operator_limit_lock:
+                        limits = replay_admission.durable.edit_controls(operation, body.get('seconds'))
+                        if operation == 'interval':
+                            replay_queue.reset_operator_interval()
+                        if operation == 'pause':
+                            status, error = public_fetch_error(
+                                ReplayLimited('OPERATOR_REPLAY_PAUSED', limits['manual_retry_after'], 503))
+                            replay_queue.cancel_pending(status, error)
+                        public_service_status.invalidate()
+                    return self.json_reply(200, {'ok':True, 'operator_limits':limits})
                 if action == '/api/operator/mode':
                     enabled = body.get('maintenance')
                     service_mode.set(enabled)

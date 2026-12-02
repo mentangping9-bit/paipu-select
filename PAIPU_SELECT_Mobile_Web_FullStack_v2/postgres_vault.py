@@ -56,6 +56,8 @@ def safe_database_error(error):
 
 MAX_CIPHERTEXT_BYTES = 65536
 MAINTENANCE_KEY = 'service_maintenance'
+REPLAY_CONTROLS_KEY = 'operator_replay_controls'
+OPERATOR_KEYS = (MAINTENANCE_KEY, REPLAY_CONTROLS_KEY)
 
 
 class PostgresVault:
@@ -171,33 +173,29 @@ class PostgresVault:
             raise VaultUnavailable('계정 저장소의 초기 설정이 완료되지 않았습니다.')
         return self._decode(row[0]) or {'version': 1}
 
-    def save(self, value):
-        with self.locked():
-            connection = self.local.connection
-            try:
+    @contextmanager
+    def row_transaction(self, *, independent=False):
+        """A short row lock; operator controls need not wait for upstream I/O."""
+        try:
+            scope = self.driver.connect(**self.settings, autocommit=True) if independent else self.locked()
+            with scope as conn:
+                connection = conn if independent else self.local.connection
                 with connection.transaction():
-                    # A mode change can commit while this advisory lock is held
-                    # for a slow game request. Never overwrite it from an older
-                    # token/account snapshot.
-                    current = self._locked_row(connection)
-                    updated = {k: v for k, v in value.items() if k != MAINTENANCE_KEY}
-                    if MAINTENANCE_KEY in current:
-                        updated[MAINTENANCE_KEY] = current[MAINTENANCE_KEY]
-                    self._write(connection, updated)
-            except self.driver.Error:
-                raise VaultUnavailable('인증 정보를 영구 저장하지 못했습니다. 저장소 연결을 확인해 주세요.') from None
+                    yield connection, self._locked_row(connection)
+        except self.driver.Error:
+            raise VaultUnavailable('조회 설정 또는 인증 정보를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.') from None
+
+    def save(self, value):
+        with self.row_transaction() as (connection, current):
+            # Operator changes may commit while a token is being refreshed.
+            updated = {k: v for k, v in value.items() if k not in OPERATOR_KEYS}
+            updated.update({k: current[k] for k in OPERATOR_KEYS if k in current})
+            self._write(connection, updated)
 
     def set_maintenance(self, enabled):
         if type(enabled) is not bool:
             raise ValueError('서비스 모드를 선택해 주세요.')
-        try:
-            # Hold a row lock only during this short transaction. Do not wait
-            # on the advisory lock used for upstream login and replay I/O.
-            with self.driver.connect(**self.settings, autocommit=True) as connection:
-                with connection.transaction():
-                    current = self._locked_row(connection)
-                    if current.get(MAINTENANCE_KEY) is not enabled:
-                        current[MAINTENANCE_KEY] = enabled
-                        self._write(connection, current)
-        except self.driver.Error:
-            raise VaultUnavailable('서비스 모드 변경을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.') from None
+        with self.row_transaction(independent=True) as (connection, current):
+            if current.get(MAINTENANCE_KEY) is not enabled:
+                current[MAINTENANCE_KEY] = enabled
+                self._write(connection, current)
