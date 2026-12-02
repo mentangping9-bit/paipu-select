@@ -2,6 +2,9 @@
 (() => {
 'use strict';
 const messages = {
+  "서비스를 잠시 중단했습니다": {"ko": "서비스를 잠시 중단했습니다", "en": "Service temporarily unavailable", "ja": "サービスを一時停止しています"},
+  "치명적인 오류가 발생해 현재 PAIPU SELECT를 이용할 수 없습니다. 복구 작업을 진행하고 있습니다.": {"ko": "치명적인 오류가 발생해 현재 PAIPU SELECT를 이용할 수 없습니다. 복구 작업을 진행하고 있습니다.", "en": "PAIPU SELECT is unavailable due to a critical error. We are working to restore the service.", "ja": "重大なエラーが発生したため、現在PAIPU SELECTをご利用いただけません。復旧作業を進めています。"},
+  "이용에 불편을 드려 죄송합니다.": {"ko": "이용에 불편을 드려 죄송합니다.", "en": "Sorry for the inconvenience.", "ja": "ご不便をおかけして申し訳ありません。"},
   "불러오는 중…": {"ko": "불러오는 중…", "en": "Loading…", "ja": "読み込み中…"},
   "운영자 대시보드": {"ko": "운영자 대시보드", "en": "Operator dashboard", "ja": "運営者ダッシュボード"},
   "조회·새로고침": {"ko": "조회·새로고침", "en": "Load / refresh", "ja": "表示・更新"},

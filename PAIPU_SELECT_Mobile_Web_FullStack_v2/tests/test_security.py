@@ -207,3 +207,17 @@ def test_static_frontend_queue_ownership_without_cookies(endpoint):
         assert status==200 and json.loads(raw)=={'log':[]}
         assert request(endpoint,path,headers={**common,'X-Paipu-Visitor':token[:-1]+'x'})[0]==404
         fetch.assert_called_once()
+
+
+def test_maintenance_serves_notice_and_blocks_replay_before_admission(endpoint):
+    with patch.object(server, 'MAINTENANCE', True), patch.object(
+            server.replay_admission, 'run', side_effect=AssertionError('replay during maintenance')):
+        status, headers, page = request(endpoint, '/?paipu=test')
+        assert status == 200 and headers['Cache-Control'] == 'no-store'
+        assert b'mascot-apology.webp' in page and b'convertUrlBtn' not in page
+        for method, path, data in [('POST', '/api/convert', {'url': URL}),
+                                   ('GET', '/api/convert/status', None)]:
+            status, _, raw = request(endpoint, path, data, method=method)
+            assert status == 503 and json.loads(raw)['code'] == 'SERVICE_MAINTENANCE'
+        assert json.loads(request(endpoint, '/api/health')[2])['maintenance'] is True
+        assert b'operatorKeyInput' in request(endpoint, '/?setup=1')[2]

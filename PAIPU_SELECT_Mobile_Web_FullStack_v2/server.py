@@ -34,6 +34,11 @@ from majsoul_client import GameConnections
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
+MAINTENANCE = json.loads((ROOT / "maintenance.json").read_text(encoding="utf-8"))["enabled"] is True
+MAINTENANCE_ERROR = {
+    'code': 'SERVICE_MAINTENANCE',
+    'error': '치명적인 오류가 발생해 현재 PAIPU SELECT를 이용할 수 없습니다. 복구 작업을 진행하고 있습니다.',
+}
 try:
     BUILD = os.getenv('RENDER_GIT_COMMIT') or subprocess.check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
@@ -537,10 +542,28 @@ class Handler(SimpleHTTPRequestHandler):
         return bool(32 <= len(OPERATOR_KEY) <= 128 and len(supplied) <= 128 and
                     secrets.compare_digest(supplied.encode('utf-8'), OPERATOR_KEY.encode('utf-8')))
 
+    def _serve_index(self, query, *, send_body=True):
+        setup = parse_qs(query).get('setup') == ['1']
+        page = 'maintenance.html' if MAINTENANCE and not setup else 'index.html'
+        html = (PUBLIC / page).read_text(encoding='utf-8')
+        for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js', 'converter.js', 'link-utils.js', 'i18n.js', 'styles.css'):
+            html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
+        raw = html.encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        if send_body:
+            self.wfile.write(raw)
+
     def do_HEAD(self):
         # HEAD must enforce the same public file boundary as GET.
-        path = urlsplit(self.path).path
-        if path not in STATIC_PATHS | {'/', '/index.html'}:
+        request_url = urlsplit(self.path)
+        path = request_url.path
+        if path in ('/', '/index.html'):
+            return self._serve_index(request_url.query, send_body=False)
+        if path not in STATIC_PATHS:
             self.send_error(404)
             return
         target = (PUBLIC / (path.lstrip('/') or 'index.html')).resolve()
@@ -551,11 +574,15 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if urlsplit(self.path).path == '/api/service/status':
+            if MAINTENANCE:
+                return self.json_reply(200, {'maintenance':True, 'paused':True, 'retry_after':0})
             available, data = public_service_status.read()
             if not available:
                 return self.json_reply(503, {'code': 'SERVICE_STATUS_UNAVAILABLE'})
             return self.json_reply(200, data)
         if urlsplit(self.path).path == '/api/convert/status':
+            if MAINTENANCE:
+                return self.json_reply(503, MAINTENANCE_ERROR)
             ticket = parse_qs(urlsplit(self.path).query).get('job', [''])[0]
             if not re.fullmatch(r'[A-Za-z0-9_-]{32}', ticket):
                 return self.json_reply(404, {'code':'REPLAY_QUEUE_EXPIRED', 'error':'없는 대기 요청입니다.'})
@@ -569,7 +596,8 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.11.1',
+                                  'version': '3.11.2',
+                                  'maintenance': MAINTENANCE,
                                   'game_connection_reuse': game_connections.stats(),
                                   'sdk_refresh_reuse_seconds': 300,
                                   'replay_cache_storage': 'encrypted_postgres' if replay_admission.durable else 'memory',
@@ -604,21 +632,12 @@ class Handler(SimpleHTTPRequestHandler):
                                   'operator_auth_required': service_account.configured,
                                   **service_account.status(), **service_pool.flags()})
             return
-        self.path = urlsplit(self.path).path
+        request_url = urlsplit(self.path)
+        self.path = request_url.path
         if self.path in ('/', '/index.html'):
             # A cached script from the previous deploy must not silently hide a
             # newly configured authentication mode. Bind assets to this build.
-            html = (PUBLIC / 'index.html').read_text(encoding='utf-8')
-            for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js', 'converter.js', 'link-utils.js', 'i18n.js', 'styles.css'):
-                html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
-            raw = html.encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.send_header('Content-Length', str(len(raw)))
-            self.send_header('Cache-Control', 'no-store')
-            self.end_headers()
-            self.wfile.write(raw)
-            return
+            return self._serve_index(request_url.query)
         if self.path not in STATIC_PATHS:
             return self.json_reply(404, {'error': '없는 경로입니다.'})
         path = (PUBLIC / self.path.lstrip('/')).resolve()
@@ -628,6 +647,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         action = urlsplit(self.path).path
+        if MAINTENANCE and action == '/api/convert':
+            return self.json_reply(503, MAINTENANCE_ERROR)
         s = None
         held_operation = None
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts', '/api/convert'):

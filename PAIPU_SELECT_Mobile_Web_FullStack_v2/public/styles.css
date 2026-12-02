@@ -61,3 +61,13 @@ main{padding-top:29px}.panel{padding:0 0 30px;margin:0 0 28px;border-bottom:1px 
 /* The operator route opens directly onto its dashboard. Public pages keep
    their existing guide, mascot, replay input and service notice. */
 .operator-mode .topbar{min-height:90px;grid-template-areas:'brand language';grid-template-columns:minmax(0,1fr) auto;padding:14px 0}.operator-mode .wordmark{width:160px}.operator-mode .mascot,.operator-mode .header-note,.operator-mode .service-notice,.operator-mode #servicePause,.operator-mode #inputPanel>.panel-head,.operator-mode #inputPanel>.usage-guide,.operator-mode #inputPanel>.tabbar,.operator-mode #urlMode>.field-label,.operator-mode #urlMode>.url-entry,.operator-mode #urlMode>.hint{display:none!important}.operator-mode main{padding-top:20px}.operator-mode #inputPanel{border:0;margin:0;padding:0}.operator-mode .operator-panel{margin-top:0}.operator-mode #urlMode{padding:0}
+
+.maintenance-page{display:grid;place-items:center;padding:24px;background:#fff7ef;min-height:100svh}
+.maintenance-card{width:min(100%,590px);padding:20px 28px 34px;border:1px solid #e9d6cc;border-radius:22px;background:#fffdfa;text-align:center}
+.maintenance-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.maintenance-header>img{width:min(38%,150px);height:auto}
+.maintenance-mascot{display:block;margin:6px auto 12px;width:min(100%,365px);height:auto}
+.maintenance-card h1{font-size:clamp(22px,5.6vw,30px);line-height:1.35;margin:0 0 12px;color:#863c53}
+.maintenance-card p{max-width:390px;margin:12px auto 0;font-size:15px;line-height:1.7;word-break:keep-all;overflow-wrap:anywhere}
+.maintenance-card .maintenance-apology{font-size:13px;color:#76635a}
+@media(max-width:480px){.maintenance-page{padding:14px}.maintenance-card{padding:16px 18px 26px}}

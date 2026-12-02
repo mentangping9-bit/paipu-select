@@ -3,8 +3,11 @@ const root=__dirname,out=path.join(root,'static-dist');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 const backend='https://paipu-select.onrender.com';
 const build=(process.env.RENDER_GIT_COMMIT||'local').slice(0,12);
-for(const name of ['index.html','styles.css','i18n.js','converter.js','link-utils.js','backend.js','clipboard.js','service-status.js', 'operator-dashboard.js','app.js']){
- let text=fs.readFileSync(path.join(root,'public',name),'utf8');
+const maintenance=require('./maintenance.json').enabled===true;
+const scripts=maintenance?[]:['converter.js','link-utils.js','backend.js','clipboard.js','service-status.js','operator-dashboard.js','app.js'];
+for(const name of ['index.html','styles.css','i18n.js',...scripts]){
+ const source=maintenance&&name==='index.html'?'maintenance.html':name;
+ let text=fs.readFileSync(path.join(root,'public',source),'utf8');
  if(name==='index.html'){
   text=text.replace('<head>','<head>\n<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\'; connect-src \'self\' '+backend+'; img-src \'self\'; font-src \'self\'; base-uri \'none\'; object-src \'none\'; form-action \'self\'">');
   text=text.replace('<script src="./i18n.js">','<script src="./backend-config.js"></script><script src="./i18n.js">');
