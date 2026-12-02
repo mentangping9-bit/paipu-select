@@ -29,6 +29,7 @@ function setReplayCooldown(data,response){
 let rounds = []; let chosen = new Set(); let mode = 'url'; let latestFile = ''; let busy = false;
 let koreanServerReady = null; let authenticated = false; let sharedReady = false; let serviceSetup = false;
 let managedAccounts=false, accountSnapshot=null, authBusy=false, editing=false;
+let operatorReplay=null, operatorReplayId=0, operatorPreview=false;
 const operatorMode = new URL(location.href).searchParams.get('setup') === '1';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
 function showMaintenance(enabled){
@@ -196,7 +197,8 @@ function apiError(data,status){
 async function api(path, value={}) {
   const res=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(serviceSetup?{'X-Paipu-Operator-Key':$('operatorKeyInput').value}:{})},body:JSON.stringify(value)});
   const data=await res.json().catch(()=>({}));
-  if(!res.ok)throw Object.assign(Error(apiError(data,res.status)),{hideCode:data.stage==='sdk_login'||['NO_PENDING_EMAIL_CODE','ACCOUNT_CHANGED'].includes(data.code)});
+  if(!res.ok)throw Object.assign(Error(apiError(data,res.status)),{data,httpStatus:res.status,
+   hideCode:data.stage==='sdk_login'||['NO_PENDING_EMAIL_CODE','ACCOUNT_CHANGED'].includes(data.code)});
   return data;
 }
 async function refreshAuth(){
@@ -288,7 +290,72 @@ function renderAccounts(data, preferred){
  accountSnapshot=data;
  if(serviceSetup)fillAccountOptions(preferred);
  globalThis.PaipuOperatorDashboard.render(data);
+ renderOperatorReplay();
 }
+function clearOperatorPreview(){
+ if(!operatorPreview)return;
+ operatorPreview=false;rounds=[];chosen=new Set();latestFile='';
+ $('roundPanel').hidden=true;$('resultPanel').hidden=true;
+ $('roundList').replaceChildren();$('matchNames').textContent='';$('outputArea').value='';updateTextView('');
+ $('copyCheckInput').value='';$('copyCheckStatus').textContent='';
+}
+function renderOperatorReplay(){
+ $('operatorReplayPanel').hidden=!operatorMode||!accountSnapshot?.controls;
+ $('operatorReplayOutcome').hidden=!operatorReplay;
+ $('operatorReplayBtn').disabled=operatorReplay?.phase==='running';
+ $('operatorReplayBtn').textContent=t('실제 조회 테스트');
+ $('operatorReplayOpen').hidden=operatorReplay?.phase!=='success';
+ const phase=operatorReplay?.phase||'';
+ $('operatorReplayOutcome').dataset.result=phase;
+ let title='', message='';
+ if(phase==='running')title=t('작혼에 패보를 요청하는 중…');
+ if(phase==='success'){
+  const d=operatorReplay.data;
+  title=t('실제 조회 성공: {n}국 변환',{n:d.rounds});
+  message=t('조회 계정 {n} / {seconds}초',{n:d.account_slot,seconds:(d.elapsed_ms/1000).toFixed(1)});
+ }
+ if(phase==='failure'){
+  const error=operatorReplay.error,d=error.data;
+  const didNotStart=!operatorReplay.submitted||d?.account_slot===null||
+    ['OPERATOR_REPLAY_BUSY','OPERATOR_AUTH_REQUIRED','OPERATOR_STORAGE_REQUIRED'].includes(d?.code);
+  title=d?.account_slot?t('조회 계정 {n}에서 실패했습니다.',{n:d.account_slot}):
+        didNotStart?t('조회가 시작되지 않았습니다.'):t('조회 결과를 확인하지 못했습니다.');
+  if(d?.code==='SERVER_CONGESTED')message=t('전체 조회가 일시 중단돼 테스트할 수 없습니다.');
+  else if(d?.code==='ACCOUNT_LOAD_LIMITED')message=t('보호 대기');
+  else message=d?apiError(d,error.httpStatus):operatorReplay.submitted?
+       t('변환 서버에 연결할 수 없습니다.'):i18n.error(error.message);
+  if(d?.server_code===540)message+=' ('+t('코드 {n}',{n:540})+')';
+  if(Number.isFinite(d?.retry_after)&&d.retry_after>0){
+   const time=d.retry_after>=60?t('{n}분',{n:Math.ceil(d.retry_after/60)}):t('{n}초',{n:Math.ceil(d.retry_after)});
+   message+=' '+t('{time} 후 다시 시도할 수 있습니다.',{time});
+  }
+ }
+ $('operatorReplaySummary').textContent=title;
+ $('operatorReplayDetail').textContent=message;
+ $('operatorReplayDetail').hidden=!message;
+}
+$('operatorReplayForm').onsubmit=async event=>{
+ event.preventDefault();
+ if(!operatorMode||!accountSnapshot?.controls||operatorReplay?.phase==='running')return;
+ clearOperatorPreview();
+ let url;
+ try{url=normalizedUrl($('operatorReplayInput').value);}
+ catch(error){operatorReplay={phase:'failure',error};renderOperatorReplay();return;}
+ const id=++operatorReplayId;
+ operatorReplay={phase:'running'};renderOperatorReplay();
+ try{
+  const data=await api('/api/operator/replay-test',{url});
+  if(id!==operatorReplayId)return;
+  if(!data.ok||!Number.isInteger(data.rounds)||data.rounds<1||data.replay?.log?.length!==data.rounds)
+   throw Error('Invalid replay test response');
+  operatorReplay={phase:'success',data};
+ }catch(error){if(id===operatorReplayId)operatorReplay={phase:'failure',error,submitted:true};}
+ finally{if(id===operatorReplayId)renderOperatorReplay();}
+};
+$('operatorReplayOpen').onclick=()=>{
+ if(!accountSnapshot?.controls||operatorReplay?.phase!=='success')return;
+ operatorPreview=true;importData(operatorReplay.data.replay,'테스트 패보');
+};
 async function readAccounts(preferred){
  const key=$('operatorKeyInput').value;
  const data=await api('/api/auth/accounts');
@@ -307,6 +374,7 @@ $('accountStatusBtn').onclick=refreshAccounts;
 $('operatorKeyInput').addEventListener('keydown',event=>{if(event.key==='Enter'&&!$('accountStatusBtn').disabled)refreshAccounts();});
 $('operatorKeyInput').addEventListener('input',()=>{
  accountSnapshot=null;clearError();hidePendingCode();globalThis.PaipuOperatorDashboard.clear();
+ operatorReplayId++;operatorReplay=null;clearOperatorPreview();$('operatorReplayForm').reset();renderOperatorReplay();
  $('operatorAddForm').reset();$('operatorAddAccount').open=false;
  if(managedAccounts)fillAccountOptions();
 });

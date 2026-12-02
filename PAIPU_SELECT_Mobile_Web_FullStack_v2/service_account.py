@@ -469,13 +469,14 @@ class AccountPool:
         tried = set()
         return lambda: self.fetch(text, fetch, tried=tried)
 
-    def fetch(self, text, fetch, *, tried=None, diagnostic_slot=None, preferred_slot=None, check_revision=None):
+    def fetch(self, text, fetch, *, tried=None, diagnostic_slot=None, preferred_slot=None, check_revision=None,
+              operator_check=False):
         tried = tried if tried is not None else set()
         with self.lock, self.vault.locked() if self.vault else nullcontext():
             saved = (self.vault.load() or {'version':1}) if self.vault else self.memory_usage
             if self.vault:
                 self._restore_rotation(saved)
-            if self.registry and maintenance_from(saved, self.maintenance_default):
+            if self.registry and not operator_check and maintenance_from(saved, self.maintenance_default):
                 raise MaintenanceMode()
             eligible = self.eligible(tried)
             if preferred_slot is not None:

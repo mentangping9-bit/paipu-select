@@ -86,8 +86,19 @@ body:is([data-site-mode="maintenance"],[data-site-mode="loading"]) :is(#serviceP
 .operator-add-form label{display:grid;gap:6px;min-width:0;color:#6b574b}
 .operator-add-form input,.operator-add-form select{width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid #dfd1c5;border-radius:6px;background:#fff;color:var(--ink);font-size:16px}
 .operator-delete{margin-top:13px;color:#a13c50;border-color:#d8a4af}
+.operator-replay-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 10px}
+.operator-replay-form label{grid-column:1/-1;margin:0}
+.operator-replay-form textarea{min-width:0;font-size:16px;resize:vertical}
+.operator-replay-form .btn,.operator-replay-outcome .btn{min-height:40px;padding:8px 12px;font-size:12px}
+.operator-replay-outcome{margin-top:10px;padding:10px 12px;background:#f7f2ea;border:1px solid #e5dacd;border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+.operator-replay-outcome[data-result="success"]{background:#eff6ef;border-color:#dbe9db;color:#3b6e56}
+.operator-replay-outcome[data-result="failure"]{background:#fff0f3;border-color:#ecd3da;color:#823d50}
+.operator-replay-outcome p{margin:4px 0 0;line-height:1.6}
+.operator-replay-outcome .btn{margin-top:7px}
 @media(max-width:590px){
  .operator-add-form{grid-template-columns:minmax(0,1fr) auto}
  .operator-add-form label:first-child{grid-column:1/-1}
  .operator-mode-card{padding:11px}
+ .operator-replay-form{grid-template-columns:minmax(0,1fr)}
+ .operator-replay-form .btn{justify-self:start}
 }

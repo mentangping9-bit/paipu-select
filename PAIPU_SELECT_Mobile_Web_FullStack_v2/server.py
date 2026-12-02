@@ -65,6 +65,7 @@ replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else
                                    global_per_minute=PER_MINUTE,min_interval=MIN_INTERVAL)
 game_runtime = GameRuntime()
 game_connections = GameConnections()
+operator_replay_lock = threading.Lock()
 
 
 class RateLimited(ValueError):
@@ -386,6 +387,51 @@ def public_fetch_error(error: Exception) -> tuple[int, dict]:
                  'error':f'패보 조회에 실패했습니다 (유형 {type(error).__name__}). 서버 로그의 오류 분류를 확인해 주세요.'}
 
 
+def operator_replay_test(text):
+    """Run one real lookup without reading/writing a replay cache or retrying."""
+    url = extract_share_url(text)
+    if urlsplit(url).hostname in ('game.maj-soul.com', 'game.maj-soul.net'):
+        raise ValueError('중국 서버 링크는 별도의 중국 서버 계정 인증이 필요합니다.')
+    if not operator_replay_lock.acquire(blocking=False):
+        return 409, {'ok': False, 'code': 'OPERATOR_REPLAY_BUSY',
+                     'error': '운영자 패보 테스트가 진행 중입니다.'}
+    started, slot = time.monotonic(), None
+
+    def fetch(url, session, account):
+        nonlocal slot
+        slot = int(account.vault.slot)
+        return fetch_from_mahjongsoul(url, session, account)
+
+    try:
+        result, _ = replay_admission.run(
+            ('operator-replay-test', secrets.token_urlsafe(18)), 'operator-replay-test',
+            lambda: service_pool.fetch(url, fetch, operator_check=True),
+            charge=False, read_cache=False, write_cache=False)
+        return 200, {'ok': True, 'account_slot': slot, 'rounds': len(result['log']),
+                     'replay': result, 'elapsed_ms': round((time.monotonic()-started)*1000)}
+    except Exception as error:
+        if isinstance(error, (VaultBusy, VaultUnavailable, VaultCorrupt, AccountChanged)):
+            raise
+        if isinstance(error, TimeoutError):
+            status, data = 504, {'code': 'OPERATOR_REPLAY_TIMEOUT',
+                'error': '작혼 서버 응답 시간 초과입니다. 잠시 후 다시 시도해 주세요.'}
+        elif getattr(error, 'stage', None) == 'fetch_record' and getattr(error, 'code', None) == 540:
+            if getattr(error, 'circuit_open', False):
+                status, data = public_fetch_error(ReplayLimited('SERVER_CONGESTED', error.global_retry_after, 503))
+            else:
+                status, data = 429, {'code': 'UPSTREAM_REPLAY_LIMITED', 'retry_after': error.retry_after,
+                    'error': '작혼의 패보 조회 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.'}
+            data.update(stage='fetch_record', server_code=540)
+        elif slot is None and type(error).__name__ == 'AuthenticationRequired':
+            status, data = 401, {'code': 'NO_READY_REPLAY_ACCOUNT', 'error': '조회에 사용할 수 있는 계정이 없습니다.'}
+        else:
+            status, data = public_fetch_error(error)
+        return status, {**data, 'ok': False, 'account_slot': slot,
+                        'elapsed_ms': round((time.monotonic()-started)*1000)}
+    finally:
+        operator_replay_lock.release()
+
+
 replay_queue = ReplayQueue(replay_admission, public_fetch_error,
                            spacing=MIN_INTERVAL,
                            max_pending=30,max_wait=600,
@@ -628,7 +674,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.12.0',
+                                  'version': '3.12.1',
                                   # Render probes this route even without a visitor.
                                   # Use /api/service/status for the authoritative mode.
                                   'maintenance': service_mode.enabled if service_mode else MAINTENANCE,
@@ -703,7 +749,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(status, data, **kwargs)
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts',
                           '/api/operator/mode', '/api/operator/accounts/add', '/api/operator/accounts/delete',
-                          '/api/convert'):
+                          '/api/operator/replay-test', '/api/convert'):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
             body = self._read_request()
@@ -714,6 +760,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if not managed or service_mode is None:
                     return self.json_reply(503, {'code':'OPERATOR_STORAGE_REQUIRED',
                         'error':'운영 설정을 변경하려면 암호화된 DB 저장소가 필요합니다.'})
+                if action == '/api/operator/replay-test':
+                    status, data = operator_replay_test(body.get('url'))
+                    headers = {'Retry-After': data['retry_after']} if data.get('retry_after') else None
+                    return self.json_reply(status, data, headers=headers)
                 if action == '/api/operator/mode':
                     enabled = body.get('maintenance')
                     service_mode.set(enabled)

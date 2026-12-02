@@ -1,5 +1,15 @@
 # PAIPU SELECT application
 
+## v3.12.1 · operator replay test
+
+The protected dashboard accepts a shared Mahjong Soul URL and runs one lookup
+using the regular account scheduler, even during maintenance. It uses the
+same provider and local limits, skips replay caches, and does not retry with
+another account. A success reports the round count and opens the usual round
+picker; a failure shows the stage, available provider status/code or wait.
+The request contributes to the usual retrieval metrics. No results are written
+to the public cache, and public maintenance status is unchanged.
+
 ## v3.12.0 · live operator controls
 
 Open `/?setup=1`, enter the existing operator key, and load the dashboard.

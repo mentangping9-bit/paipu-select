@@ -65,6 +65,19 @@
             <button id="operatorModeBtn" type="button" class="btn outline"></button>
             <p id="operatorModeNote" class="operator-caption"></p>
           </section>
+          <section id="operatorReplayPanel" class="operator-block operator-replay" aria-labelledby="operatorReplayTitle" hidden>
+            <div class="operator-section-head"><h3 id="operatorReplayTitle">패보 조회 테스트</h3></div>
+            <p class="operator-caption">점검 중에도 조회 계정 하나로 실제 작혼 패보를 가져와 변환합니다. 기존 조회 제한은 그대로 적용됩니다.</p>
+            <form id="operatorReplayForm" class="operator-replay-form" autocomplete="off">
+              <label for="operatorReplayInput" class="field-label">작혼 공유 URL</label>
+              <textarea id="operatorReplayInput" rows="2" maxlength="8192" spellcheck="false" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." required></textarea>
+              <button id="operatorReplayBtn" type="submit" class="btn outline">실제 조회 테스트</button>
+            </form>
+            <div id="operatorReplayOutcome" class="operator-replay-outcome" role="status" aria-live="polite" hidden>
+              <strong id="operatorReplaySummary"></strong><p id="operatorReplayDetail"></p>
+              <button id="operatorReplayOpen" type="button" class="btn outline" hidden>변환한 국 보기</button>
+            </div>
+          </section>
           <dl class="operator-metrics">
             <div><dt>오늘 조회</dt><dd id="usageTodayTotal">—</dd><small id="usageTodayOutcomes"></small></div>
             <div><dt>누적 조회</dt><dd id="usageAllTotal">—</dd><small>집계 시작 이후</small></div>

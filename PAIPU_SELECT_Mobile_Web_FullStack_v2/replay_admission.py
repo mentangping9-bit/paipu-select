@@ -103,7 +103,7 @@ class ReplayAdmission:
             _, (_, removed) = self.cache.popitem(last=False)
             self.cached_bytes -= len(removed)
 
-    def run(self, key, visitor, fetch, *, charge=True, read_cache=True):
+    def run(self, key, visitor, fetch, *, charge=True, read_cache=True, write_cache=True):
         with self.lock:
             now = self.clock()
             if charge:
@@ -174,13 +174,14 @@ class ReplayAdmission:
                 self.durable.outcome(success=True)
             raw = json.dumps(result, ensure_ascii=False, allow_nan=False,
                              separators=(',', ':')).encode('utf-8')
-            if self.durable:
+            if self.durable and write_cache:
                 try:
                     self.durable.put(key, result)
                 except Exception as error:
                     print('Replay cache write unavailable:', type(error).__name__, flush=True)
             with self.lock:
-                self._save_cache(key, raw)
+                if write_cache:
+                    self._save_cache(key, raw)
                 future.set_result(raw)
             return json.loads(raw), 'MISS'
         except BaseException as error:
