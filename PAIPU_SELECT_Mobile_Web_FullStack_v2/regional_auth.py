@@ -8,6 +8,36 @@ import hashlib
 import json
 
 import aiohttp
+from paipu_vendor.mahjong_url_parser.models import RemoteReplayError
+
+MAX_RESPONSE_BYTES = 262144
+SDK_STAGES = {'yostar/send-code':'send_code', 'yostar/get-auth':'exchange_code',
+              'user/login':'sdk_login', 'user/quick-login':'sdk_refresh'}
+
+
+class YostarResponseError(RemoteReplayError):
+    """Retain only structured status, never an auth response body."""
+    def __init__(self, stage, reason, *, http_status=None, message='Yostar 응답을 확인하지 못했습니다.'):
+        self.stage, self.reason, self.http_status = stage, reason, http_status
+        super().__init__(message)
+
+
+async def read_sdk_json(response, stage):
+    if response.status != 200:
+        raise YostarResponseError(stage, 'http_status', http_status=response.status)
+    # read(n) may return just the first network chunk. Read until EOF with
+    # an explicit bound so a split JSON document is not mistaken for a failure.
+    raw = bytearray()
+    async for chunk in response.content.iter_chunked(16384):
+        if len(raw) + len(chunk) > MAX_RESPONSE_BYTES:
+            raise YostarResponseError(stage, 'response_too_large')
+        raw.extend(chunk)
+    try:
+        payload = json.loads(raw)
+        code = int(payload.get('Code', 0))
+    except (ValueError, AttributeError, TypeError, OverflowError):
+        raise YostarResponseError(stage, 'invalid_json', message='Yostar 응답 형식 오류입니다.') from None
+    return payload, code
 
 REGIONS = {
     # KR/EN retain their established issuers. JP uses JP-MJ from the game
@@ -25,7 +55,6 @@ def regional_client(region: str, device_id: str = ""):
     from paipu_vendor.mahjong_url_parser.models import ServerRegion
     from paipu_vendor.mahjong_url_parser.sources.yostar import YostarClient, YostarSession
     from paipu_vendor.mahjong_url_parser.sources.yostar import SIGNING_SALT, YostarApiError
-    from paipu_vendor.mahjong_url_parser.models import RemoteReplayError
 
     identifier, pid, lang, sdk = REGIONS[region]
 
@@ -49,22 +78,15 @@ def regional_client(region: str, device_id: str = ""):
             signature = hashlib.md5((compact(head) + encoded + SIGNING_SALT).encode()).hexdigest().upper()
             headers = {'Authorization': compact({'Head': head, 'Sign': signature}),
                        'Content-Type': 'application/json', 'Accept': 'application/json'}
+            stage = SDK_STAGES.get(endpoint, 'sdk')
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True) as http:
                 async with http.post(f'{self.base_url}/{endpoint}', data=encoded.encode(), headers=headers,
                                      allow_redirects=False) as response:
-                    raw = await response.content.read(262145)
-                    if response.status != 200 or len(raw) > 262144:
-                        raise RemoteReplayError('Yostar 응답을 확인하지 못했습니다.')
-            try:
-                payload = json.loads(raw)
-                code = int(payload.get('Code', 0))
-            except (ValueError, AttributeError, TypeError):
-                raise RemoteReplayError('Yostar 응답 형식 오류입니다.') from None
+                    payload, code = await read_sdk_json(response, stage)
             if code != 200:
                 # Provider messages can echo submitted values. Keep only a code.
                 error = YostarApiError(code, 'Authentication rejected')
-                error.stage = {'yostar/send-code':'send_code', 'yostar/get-auth':'exchange_code',
-                               'user/login':'sdk_login', 'user/quick-login':'sdk_refresh'}.get(endpoint, 'sdk')
+                error.stage = stage
                 raise error
             return payload
 
@@ -97,7 +119,8 @@ def regional_client(region: str, device_id: str = ""):
                 if not isinstance(refreshed, str) or not refreshed:
                     raise ValueError()
             except (KeyError, TypeError, ValueError):
-                raise RemoteReplayError('Yostar 자동 인증 응답에 세션 정보가 없습니다.') from None
+                raise YostarResponseError('sdk_refresh', 'missing_session',
+                    message='Yostar 자동 인증 응답에 세션 정보가 없습니다.') from None
             return YostarSession(uid=uid, token=refreshed, device_id=self.device_id)
 
     return RegionClient()

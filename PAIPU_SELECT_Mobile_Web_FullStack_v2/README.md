@@ -1,5 +1,16 @@
 # PAIPU SELECT application
 
+## v3.11.1 · Yostar response handling and official resource CDN failover
+
+Quick-login responses are read to EOF within the existing byte limit. Transport
+status, invalid JSON and a missing refreshed session are distinguishable without
+logging the response body or modifying saved credentials on failure.
+
+Official game-resource lookups can use the provider's listed backup CDN after
+a network failure or 5xx response. Access denials and rate limits are propagated.
+The live KR, JP and EN resource hashes were checked on 2026-12-02; newer versions
+still resolve dynamically.
+
 ## v3.11.0 · compact operator dashboard
 
 The authenticated operator view uses four summary metrics, a 7/30-day retrieval

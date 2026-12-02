@@ -1,22 +1,24 @@
 {
-  "source": "Official Unity GameLoader settings and live resource distribution, checked 2026-10-19",
-  "checked_at": "2026-10-19",
+  "source": "Official Unity GameLoader settings and live resource distribution, checked 2026-12-02",
+  "checked_at": "2026-12-02",
   "regions": {
     "kr": {
-      "product": "4.0.12",
-      "resource": "0.16.266",
-      "bundle_hash": "28968f9ea893df2a59c555e9fed9b7662f412d37",
-      "settings_url": "https://appstatic.mahjongsoul.com/v4/kr/clientbundlesettings/WebGL-kr-release-4.0.12-s6vhcy.json"
+      "product": "4.0.15",
+      "resource": "0.16.290",
+      "bundle_hash": "21d32d4be60427b231ca83372306cd7dde49a417",
+      "settings_url": "https://appstatic.mahjongsoul.com/v4/kr/clientbundlesettings/kr-release.json"
     },
     "jp": {
-      "product": "4.0.12",
-      "resource": "0.16.267",
-      "bundle_hash": "9d063fe26e9ea592263da855da5342f3155e1c43",
-      "settings_url": "https://appstatic.mahjongsoul.com/v4/jp/clientbundlesettings/WebGL-jp-release-4.0.12-4h1sf2.json"
+      "product": "4.0.18",
+      "resource": "0.16.291",
+      "bundle_hash": "bbdee0b791db4f41053100ff0924ce083db18dbf",
+      "settings_url": "https://appstatic.mahjongsoul.com/v4/jp/clientbundlesettings/jp-release.json"
     },
     "en": {
-      "product": "4.0.10",
-      "resource": "0.16.266"
+      "product": "4.0.13",
+      "resource": "0.16.290",
+      "bundle_hash": "9c4705293ea8be3c83513a1ee87042a8742f7899",
+      "settings_url": "https://appstatic.mahjongsoul.com/v4/en/clientbundlesettings/en-release.json"
     }
   }
 }

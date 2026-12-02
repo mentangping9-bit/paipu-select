@@ -174,6 +174,7 @@ const messages = {
   "인증 완료 · 조회 확인 전": {"ko": "인증 완료 · 조회 확인 전", "en": "Authenticated; retrieval not yet verified", "ja": "認証済み・取得は未確認"},
   "조회 계정 {n}에서 패보를 가져와 변환하고 있습니다.": {"ko": "조회 계정 {n}에서 패보를 가져와 변환하고 있습니다.", "en": "Fetching and converting with replay account {n}.", "ja": "取得用アカウント{n}で牌譜を取得・変換しています。"},
   "Yostar 인증 서비스의 프로젝트 설정이 올바르지 않습니다. 운영자 점검이 필요합니다.": {"ko": "Yostar 인증 서비스의 프로젝트 설정이 올바르지 않습니다. 운영자 점검이 필요합니다.", "en": "The server’s Yostar project configuration is invalid. The operator needs to fix it.", "ja": "サーバーのYostarプロジェクト設定が正しくありません。運営者による修正が必要です。"},
+  "Yostar 인증 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.": {"ko": "Yostar 인증 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.", "en": "The Yostar authentication service returned an unexpected response. Try again later.", "ja": "Yostar認証サービスの応答を確認できませんでした。しばらくしてから再度お試しください。"},
   "패보 셀렉터 · 작혼 → NAGA": {
     "ko": "패보 셀렉터 · 작혼 → NAGA",
     "en": "PAIPU SELECT · Mahjong Soul → NAGA",

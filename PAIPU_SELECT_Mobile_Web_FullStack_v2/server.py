@@ -295,6 +295,12 @@ def public_fetch_error(error: Exception) -> tuple[int, dict]:
     if isinstance(error, AccountsCooling):
         return 429, {'code':'UPSTREAM_REPLAY_LIMITED', 'retry_after':error.retry_after,
                      'error':'조회 계정이 쉬는 중입니다. 대기 후 다시 시도해 주세요.'}
+    if type(error).__name__ == 'YostarResponseError':
+        data = {'code': 'SDK_RESPONSE_ERROR', 'stage': error.stage, 'reason': error.reason,
+                'error': 'Yostar 인증 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'}
+        if error.http_status is not None:
+            data['upstream_status'] = error.http_status
+        return 502, data
     if type(error).__name__ == 'YostarApiError' and error.code == 300200:
         return 503, {'code':'SDK_PROJECT_CONFIG_ERROR', 'server_code':300200,
                      'stage':getattr(error, 'stage', 'sdk'),
@@ -563,7 +569,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.11.0',
+                                  'version': '3.11.1',
                                   'game_connection_reuse': game_connections.stats(),
                                   'sdk_refresh_reuse_seconds': 300,
                                   'replay_cache_storage': 'encrypted_postgres' if replay_admission.durable else 'memory',
@@ -757,8 +763,12 @@ class Handler(SimpleHTTPRequestHandler):
             typ = type(exc).__name__
             if typ == 'VerificationCodeRequired':
                 return self.json_reply(401, {'error': '저장된 인증 세션을 사용할 수 없습니다. 이메일 인증을 다시 진행해 주세요.', 'needs_auth': True})
-            if typ in ('GameError', 'YostarApiError', 'RemoteReplayError', 'ReplayNotFoundError',
+            if typ in ('GameError', 'YostarApiError', 'YostarResponseError', 'RemoteReplayError', 'ReplayNotFoundError',
                        'AuthenticationRequired', 'VerificationCodeRequired'):
+                if typ == 'YostarResponseError':
+                    status, data = public_fetch_error(exc)
+                    print('Yostar response failure:', data['stage'], data['reason'], data.get('upstream_status', 0), flush=True)
+                    return self.json_reply(status, data)
                 if action.startswith('/api/auth') and typ == 'YostarApiError' and getattr(exc, 'code', 0) == 300200:
                     status, data = public_fetch_error(exc)
                     return self.json_reply(status, data)

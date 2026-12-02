@@ -13,7 +13,7 @@ import re
 import struct
 import threading
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import aiohttp
 
@@ -22,6 +22,10 @@ CLIENTS = {'kr':'https://mahjongsoul.game.yo-star.com/kr/index.html',
            'en':'https://mahjongsoul.game.yo-star.com/', 'jp':'https://game.mahjongsoul.com/'}
 HOSTS = {'game.mahjongsoul.com','mahjongsoul.game.yo-star.com',
          'appstatic.mahjongsoul.com','appstaticbk.mahjongsoul.com'}
+# The signed-in game is independent of these public, mirrored resources.
+# Both hosts are listed in the official GameLoader warehouse configuration.
+CDN_MIRROR = {'appstatic.mahjongsoul.com':'appstaticbk.mahjongsoul.com',
+              'appstaticbk.mahjongsoul.com':'appstatic.mahjongsoul.com'}
 CACHE = {}
 CACHE_LOCK = threading.Lock()
 TTL = 300
@@ -39,8 +43,11 @@ def trusted_url(url):
     return url
 
 
-async def read(http, url, limit):
-    async with http.get(trusted_url(url), allow_redirects=False) as response:
+async def _read(http, url, limit):
+    opts = {'timeout': aiohttp.ClientTimeout(total=10)} if urlsplit(url).hostname in CDN_MIRROR else {}
+    async with http.get(trusted_url(url), allow_redirects=False, **opts) as response:
+        if 300 <= response.status < 400:
+            raise VersionError('Unexpected version source redirect')
         response.raise_for_status()
         parts=[];size=0
         async for part in response.content.iter_chunked(65536):
@@ -48,6 +55,22 @@ async def read(http, url, limit):
             if size>limit:raise VersionError('Version source exceeds limit')
             parts.append(part)
         return b''.join(parts)
+
+
+async def read(http, url, limit):
+    parts = urlsplit(trusted_url(url))
+    mirror = CDN_MIRROR.get(parts.hostname)
+    try:
+        return await _read(http, url, limit)
+    except aiohttp.ClientResponseError as exc:
+        if not mirror or not 500 <= exc.status < 600:
+            raise
+    except (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError, asyncio.TimeoutError):
+        if not mirror:
+            raise
+    # Availability only: never follow a redirect or retry access/limit errors
+    # on another host. The path and trust boundary are unchanged.
+    return await _read(http, urlunsplit(parts._replace(netloc=mirror)), limit)
 
 
 async def read_json(http,url):

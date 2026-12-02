@@ -20,11 +20,12 @@ def test_version_sources_reject_nonofficial_hosts():
 @pytest.mark.asyncio
 async def test_verified_live_hash_uses_recorded_resource_and_caches(monkeypatch):
     versions.CACHE.clear()
+
     expected=versions.MANIFEST['kr']
     calls=[]
     async def read(http,url,limit):
         calls.append(url)
-        if url==versions.CLIENTS['kr']:return b'productVersion: "4.0.12"'
+        if url==versions.CLIENTS['kr']:return f'productVersion: "{expected["product"]}"'.encode()
         if url.endswith('bundle_hash.txt'):return expected['bundle_hash'].encode()
         raise AssertionError('unchanged hash must not download a manifest')
     async def read_json(http,url):
@@ -35,6 +36,33 @@ async def test_verified_live_hash_uses_recorded_resource_and_caches(monkeypatch)
     monkeypatch.setattr(versions,'read',read)
     monkeypatch.setattr(versions,'read_json',read_json)
     first=await versions.resolve('kr');second=await versions.resolve('kr')
-    assert first==second and first['resource']=='0.16.266'
+    assert first==second and first['resource']==expected['resource']
     assert len(calls)==2
     versions.CACHE.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('status', [503, 403, 429])
+async def test_official_cdn_mirror_only_used_for_outage(monkeypatch, status):
+    import aiohttp
+
+    primary = 'https://appstatic.mahjongsoul.com/v4/jp/clientbundlesettings/jp-release.json'
+    backup = 'https://appstaticbk.mahjongsoul.com/v4/jp/clientbundlesettings/jp-release.json'
+    calls = []
+
+    async def read(http, url, limit):
+        calls.append((url, limit))
+        if url == primary:
+            raise aiohttp.ClientResponseError(None, (), status=status)
+        assert url == backup
+        return b'{}'
+
+    monkeypatch.setattr(versions, '_read', read)
+    if status == 503:
+        assert await versions.read(None, primary, 32) == b'{}'
+        assert calls == [(primary, 32), (backup, 32)]
+    else:
+        with pytest.raises(aiohttp.ClientResponseError) as exc:
+            await versions.read(None, primary, 32)
+        assert exc.value.status == status
+        assert calls == [(primary, 32)]

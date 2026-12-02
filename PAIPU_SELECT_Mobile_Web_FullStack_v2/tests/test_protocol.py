@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from ms import protocol_pb2 as pb
-from majsoul_client import (GameError, connection_payload, login, profile_for,
+from majsoul_client import (GameError, Profile, connection_payload, login, profile_for,
                             safe_record_url, select_gateway_routes)
 from regional_auth import regional_client
 
@@ -24,7 +24,7 @@ async def test_yostar_oauth_uses_client_enum_and_separate_versions(region, produ
         oauth2_check=AsyncMock(return_value=pb.ResOauth2Check(has_account=True)),
         oauth2_login=AsyncMock(return_value=pb.ResLogin(account_id=1)),
     )
-    await login(lobby, SimpleNamespace(uid='sdk-id',token='sdk-session'), profile_for(region))
+    await login(lobby, SimpleNamespace(uid='sdk-id',token='sdk-session'), Profile(region,product,resource))
     auth=lobby.oauth2_auth.call_args.args[0]
     request=lobby.oauth2_login.call_args.args[0]
     assert auth.type==request.type==oauth_type
@@ -88,6 +88,45 @@ async def test_sdk_http_signature_and_token_exchange(region,pid,language):
         assert seen[2][1]=={'Type':'yostar','OpenID':'example@example.com','Token':'otp-exchange','Secret':'','CheckAccountPlus':0}
         assert all(item[2]['PID']==pid and item[2]['Lang']==language for item in seen)
         assert all('Token' not in item[2] for item in seen)
+    finally:
+        await runner.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_sdk_refresh_reads_full_stream_and_distinguishes_http_denial():
+    from aiohttp import web
+    from regional_auth import YostarResponseError
+    from server import public_fetch_error
+    denied = False
+
+    async def endpoint(request):
+        if denied:
+            return web.Response(status=403, text='private upstream response', content_type='text/html')
+        response = web.StreamResponse(headers={'Content-Type':'application/json'})
+        await response.prepare(request)
+        await response.write(b'{"Code":200,"Data":')
+        await asyncio.sleep(0.02)
+        await response.write(b'{"UserInfo":{"Token":"rotated-session"}}}')
+        return response
+
+    app = web.Application()
+    app.router.add_post('/user/quick-login', endpoint)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, '127.0.0.1', 0)
+    await site.start()
+    try:
+        client = regional_client('jp', 'example-device')
+        client.base_url = f'http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}'
+        verified = await client.refresh('example-uid', 'example-token')
+        assert verified.token == 'rotated-session'
+        denied = True
+        with pytest.raises(YostarResponseError) as exc:
+            await client.refresh('example-uid', 'example-token')
+        status, data = public_fetch_error(exc.value)
+        assert status == 502 and data['stage'] == 'sdk_refresh'
+        assert data['reason'] == 'http_status' and data['upstream_status'] == 403
+        assert 'private' not in str(data) and 'example' not in str(data)
     finally:
         await runner.cleanup()
 
