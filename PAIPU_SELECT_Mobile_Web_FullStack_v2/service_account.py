@@ -18,6 +18,7 @@ import sdk_diagnostics
 from contextlib import contextmanager, nullcontext
 
 from postgres_vault import VaultUnavailable, VaultCorrupt, VaultBusy, MAX_CIPHERTEXT_BYTES
+from operator_config import AccountChanged, MaintenanceMode, PRIMARY_FIELDS, maintenance_from, removals
 
 _UNSET = object()
 MAX_ACCOUNTS = 20
@@ -63,7 +64,7 @@ class SessionVault:
 
 
 class ServiceAccount:
-    def __init__(self, email, region, session_factory, vault=None):
+    def __init__(self, email, region, session_factory, vault=None, *, eager=True):
         self.email = email.strip().lower()
         self.region = region
         self.vault = vault
@@ -77,7 +78,7 @@ class ServiceAccount:
         self.rate_limit_until = 0
         self.last_success_at = 0
         self.unavailable_reason = ''
-        if self.email and vault:
+        if self.email and vault and eager:
             try:
                 self.restore()
             except (VaultUnavailable, VaultCorrupt, VaultBusy):
@@ -222,8 +223,9 @@ class SlotVault:
     Primary fields retain their legacy representation. Every merge occurs under
     the same advisory lock; replacing primary tokens preserves secondary slots.
     """
-    def __init__(self, vault, slot, region=None):
+    def __init__(self, vault, slot, region=None, *, registry=None, spec=None):
         self.vault, self.slot, self.region = vault, str(slot), region
+        self.registry, self.spec = registry, spec
         self.storage = vault.storage
 
     def locked(self):
@@ -247,6 +249,7 @@ class SlotVault:
 
     def load_from(self, saved):
         """Read one profile from an already locked, shared snapshot."""
+        self.check_current(saved)
         value = self._slot(saved)
         if value is not None and self.region is not None and value.get('region') != self.region:
             profiles = value.get('regional_profiles', {})
@@ -259,29 +262,34 @@ class SlotVault:
         from replay_policy import account_hold
         usage=(saved or {}).get('usage',{}).get('accounts',{}).get(self.slot,{})
         hold=account_hold(value,usage)
+        # A replacement must not clear an active 540 hold for that slot.
+        retained = max((stamp for slot, _, stamp in removals(saved).values() if str(slot) == self.slot), default=0)
+        if retained > time.time() and retained > hold:
+            value = {**value, 'rate_limit_count': max(1, value.get('rate_limit_count', 0))}
+            hold = retained
         return {**value,'rate_limit_until':hold,'cooldown_until':max(value.get('cooldown_until',0),hold)}
+
+    def check_current(self, saved):
+        if self.registry and self.registry.specs(saved).get(self.slot) != self.spec:
+            raise AccountChanged('조회 계정이 삭제되거나 변경되었습니다. 계정 목록을 새로고침해 주세요.')
 
     def save(self, value):
         with self.vault.locked():
             previous = self.vault.load() or {'version':1}
+            self.check_current(previous)
             prior_slot = self._slot(previous)
             merged_slot = dict(value)
             if prior_slot:
                 profiles = dict(prior_slot.get('regional_profiles', {}))
                 if prior_slot.get('region') != value.get('region'):
-                    profiles[prior_slot['region']] = {k:v for k,v in prior_slot.items()
-                        if k not in ('regional_profiles','accounts','rotation','usage')}
+                    profiles[prior_slot['region']] = {k: prior_slot[k] for k in PRIMARY_FIELDS
+                        if k in prior_slot and k != 'regional_profiles'}
                 profiles.pop(value.get('region'), None)
                 if profiles:
                     merged_slot['regional_profiles'] = profiles
             if self.slot == '1':
-                merged = merged_slot
-                if previous.get('accounts'):
-                    merged['accounts'] = previous['accounts']
-                if 'rotation' in previous:
-                    merged['rotation'] = previous['rotation']
-                if 'usage' in previous:
-                    merged['usage'] = previous['usage']
+                merged = {k: v for k, v in previous.items() if k not in PRIMARY_FIELDS}
+                merged.update(merged_slot)
             else:
                 merged = dict(previous)
                 slots = dict(merged.get('accounts', {}))
@@ -297,16 +305,18 @@ class AccountsCooling(RuntimeError):
 
 
 class AccountPool:
-    def __init__(self, accounts, clock=time.time, cooldown=18000, *, load_control=False):
+    def __init__(self, accounts, clock=time.time, cooldown=18000, *, load_control=False,
+                 registry=None, maintenance_default=False):
         self.accounts, self.clock, self.cooldown = accounts, clock, cooldown
         self.load_control = load_control
         self.cursor = 0
         self.lock = threading.RLock()
         self.active_slot = self.last_slot = self.last_success_slot = None
         self.memory_usage = {}
+        self.registry, self.maintenance_default = registry, maintenance_default
         # Every SlotVault points at the same encrypted singleton row, even
         # when each account has its own PostgresVault connection factory.
-        self.vault = accounts[0].vault.vault if accounts and all(
+        self.vault = registry.vault if registry else accounts[0].vault.vault if accounts and all(
             isinstance(a.vault, SlotVault) for a in accounts) else None
         if self.vault:
             try:
@@ -324,8 +334,11 @@ class AccountPool:
                 pass
 
     def _restore_rotation(self, saved):
+        if self.registry:
+            self.accounts = self.registry.accounts(saved, self.accounts)
         for account in self.accounts:
-            account.restore(account.vault.load_from(saved))
+            if account.vault:
+                account.restore(account.vault.load_from(saved))
         state = (saved or {}).get('rotation')
         if state is None:
             # Upgrade the legacy row using actual successful retrieval times.
@@ -353,10 +366,30 @@ class AccountPool:
                             'last_success_slot':self.last_success_slot}
         self.vault.save(value)
 
-    def registration_account(self, slot):
-        if not isinstance(slot, int) or isinstance(slot, bool) or not 1 <= slot <= len(self.accounts):
+    def registration_account(self, slot, *, refresh=False):
+        if refresh and self.registry:
+            with self.lock, self.vault.locked():
+                self._restore_rotation(self.vault.load())
+                return self.registration_account(slot)
+        if (type(slot) is not int or not 1 <= slot <= len(self.accounts) or
+                (self.registry and not self.accounts[slot-1].configured)):
             raise ValueError('등록할 조회 계정을 선택해 주세요.')
         return self.accounts[slot-1]
+
+    def edit_registry(self, action, *, email=None, region=None, slot=None, revision=None):
+        with self.lock, self.vault.locked():
+            saved = self.vault.load() or {'version': 1}
+            self._restore_rotation(saved)
+            if action == 'add':
+                slot = self.registry.add(saved, email, region, self.clock())
+            else:
+                self.registration_account(slot)
+                if slot == self.active_slot:
+                    raise AccountChanged('이 계정의 패보 조회가 진행 중입니다. 처리 후 다시 시도해 주세요.')
+                self.registry.delete(saved, slot, revision, self.clock())
+            self.vault.save(saved)
+            self._restore_rotation(saved)
+            return slot
 
     def owner(self, session):
         return next((account for account in self.accounts if account.owns(session)), None)
@@ -380,12 +413,13 @@ class AccountPool:
                     and not a.unavailable_reason]
 
     def flags(self):
-        states = [account.status() for account in self.accounts]
+        active = [(i+1, account, account.status()) for i, account in enumerate(self.accounts)
+                  if not self.registry or account.configured]
+        states = [state for _, _, state in active]
         return {'shared_ready':any(s['shared_ready'] for s in states),
                 'shared_game_authenticated':any(s['shared_game_authenticated'] for s in states),
-                'shared_accounts':[{'slot':i+1, 'region':self.accounts[i].region, 'ready':s['shared_ready'],
-                    'cooling':self.accounts[i].cooldown_until > self.clock()}
-                    for i,s in enumerate(states)]}
+                'shared_accounts':[{'slot':slot, 'region':account.region, 'ready':s['shared_ready'],
+                    'cooling':account.cooldown_until > self.clock()} for slot, account, s in active]}
 
     def operator_status(self):
         with self.lock, self.vault.locked() if self.vault else nullcontext():
@@ -408,6 +442,9 @@ class AccountPool:
                         'probation':load_scheduler.state(saved)['accounts'][str(i+1)]['probation']} for i,a in enumerate(self.accounts) for view in [views[i]]}}
 
             return {'scheduler':schedule,'daily_usage':account_usage.daily_snapshot(saved, self.clock()),
+                    'usage_summary':account_usage.summary(saved, self.clock()),
+                    'controls': {'capacity': self.registry.capacity,
+                                 'maintenance': maintenance_from(saved, self.maintenance_default)} if self.registry else None,
                     'sdk_failures':list((saved or {}).get('usage', {}).get('sdk_failures', {}).values()),
                     'usage_started_at':(saved or {}).get('usage', {}).get('started_at'),
                     'usage_timezone':'Asia/Seoul', 'usage_day':account_usage.day_at(self.clock()),
@@ -416,6 +453,7 @@ class AccountPool:
                     'last_success_slot':self.last_success_slot,
                     'next_slot':next_item[0]+1 if next_item else None,
                     'accounts':[{'slot':i+1, 'email':a.email, 'region':a.region,
+                        'revision': a.vault.spec.revision if self.registry else None,
                         'authenticated':a.status()['shared_ready'],
                         'cooldown_seconds':max(0,int(a.cooldown_until-self.clock())+1),
                         'rate_limit_count':a.rate_limit_count,
@@ -423,7 +461,7 @@ class AccountPool:
                         'last_success_at':a.last_success_at,
                         'usage':account_usage.snapshot(saved, i+1, self.clock()),
                         'unavailable_reason':a.unavailable_reason}
-                        for i,a in enumerate(self.accounts)]}
+                        for i,a in enumerate(self.accounts) if not self.registry or a.configured]}
 
     def queued_fetch(self, text, fetch):
         # Each queued replay gets its own bounded set. A failed slot is never
@@ -437,6 +475,8 @@ class AccountPool:
             saved = (self.vault.load() or {'version':1}) if self.vault else self.memory_usage
             if self.vault:
                 self._restore_rotation(saved)
+            if self.registry and maintenance_from(saved, self.maintenance_default):
+                raise MaintenanceMode()
             eligible = self.eligible(tried)
             if preferred_slot is not None:
                 # Validation can reuse one healthy connection; it cannot bypass
@@ -498,6 +538,8 @@ class AccountPool:
             with self.lock, self.vault.locked() if self.vault else nullcontext():
                 if self.vault:
                     saved = self.vault.load()
+                    if self.registry:
+                        account.vault.check_current(saved)
                     self._restore_rotation(saved)
                 self.last_success_slot = index+1
                 if self.load_control:
@@ -574,6 +616,8 @@ class AccountPool:
                 try:
                     with self.lock, self.vault.locked() if self.vault else nullcontext():
                         saved = (self.vault.load() or {'version':1}) if self.vault else self.memory_usage
+                        if self.registry:
+                            account.vault.check_current(saved)
                         if self.load_control:
                             load_scheduler.outcome(saved,index+1,self.clock(),limited=(safe_stage=='fetch_record' and failure_code==540))
                         account_usage.record(saved, index+1, 'failure', self.clock(), failure_code)
@@ -582,7 +626,7 @@ class AccountPool:
                         if self.vault:
                             # Preserve the latest rotation written by other processes.
                             self.vault.save(saved)
-                except (VaultUnavailable, VaultCorrupt, VaultBusy):
+                except (VaultUnavailable, VaultCorrupt, VaultBusy, AccountChanged):
                     # Keep the original retrieval error; the durable attempt is
                     # reported as unfinished when its outcome cannot be saved.
                     print('Replay account outcome could not be stored:', index+1, flush=True)

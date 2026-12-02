@@ -5,7 +5,7 @@ const card=document.getElementById('servicePause');
 const timer=document.getElementById('servicePauseTimer');
 const checking=document.getElementById('servicePauseChecking');
 const notice=document.querySelector('.service-notice');
-let until=0, paused=false, pending=null, timerId=0, pollId=0;
+let until=0, paused=false, maintenance=false, pending=null, timerId=0, pollId=0;
 let lastRead=-Infinity, ready=false;
 const clock=()=>performance.now();
 function render(){
@@ -17,7 +17,7 @@ function render(){
 }
 function apply(data){
  if(typeof data.paused!=='boolean'||!Number.isFinite(data.retry_after)||data.retry_after<0||data.retry_after>18000)return;
- paused=data.paused;until=clock()+data.retry_after*1000;
+ paused=data.paused&&data.maintenance!==true;until=clock()+data.retry_after*1000;
  clearInterval(timerId);timerId=0;
  if(paused)timerId=setInterval(()=>{
   render();
@@ -33,15 +33,26 @@ async function refresh(force=false){
  pending=(async()=>{
   try{
    const response=await globalThis.PaipuBackend.request('/api/service/status',{cache:'no-store',signal:AbortSignal.timeout(10000)});
-   if(response.ok)apply(await response.json());
-  }catch{} // An unavailable status must never announce a false reopening.
+   if(response.ok){
+    const data=await response.json();
+    if(typeof data.paused==='boolean'){
+     maintenance=data.maintenance===true;
+     document.dispatchEvent(new CustomEvent('paipu-maintenance-mode',{detail:maintenance}));
+     schedulePolling();
+    }
+    apply(data);
+   }else{
+    document.dispatchEvent(new CustomEvent('paipu-service-status-unavailable',{detail:null}));
+   }
+  }catch{document.dispatchEvent(new CustomEvent('paipu-service-status-unavailable',{detail:null}));}
  })();
  try{await pending;}finally{pending=null;}
 }
-function schedule(){
+function schedulePolling(){
  clearInterval(pollId);pollId=0;
- if(ready&&!document.hidden){refresh();pollId=setInterval(()=>refresh(),60000);}
+ if(ready&&!document.hidden&&!maintenance)pollId=setInterval(()=>refresh(),60000);
 }
+function schedule(){schedulePolling();if(ready&&!document.hidden)refresh();}
 document.addEventListener('paipu-server-state',event=>{if(event.detail==='ready'){ready=true;schedule();}});
 document.addEventListener('visibilitychange',()=>{render();schedule();});
 globalThis.PaipuServiceStatus=Object.freeze({pause(data){

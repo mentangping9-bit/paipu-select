@@ -1,5 +1,6 @@
 """Failure/concurrency coverage with a simulated DB, not a live DB claim."""
 import threading
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, patch
 
 from cryptography.fernet import Fernet
@@ -19,6 +20,7 @@ class SimulatedDatabase:
     def __init__(self):
         self.ciphertext = None
         self.lock = threading.Lock()
+        self.row_lock = threading.Lock()
         self.connections = []
         self.fail = False
 
@@ -31,6 +33,26 @@ class SimulatedDatabase:
         class Connection:
             locked = False
             closed = False
+            transaction_open = False
+            row_locked = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.close()
+
+            @contextmanager
+            def transaction(self):
+                assert not self.transaction_open
+                self.transaction_open = True
+                try:
+                    yield
+                finally:
+                    self.transaction_open = False
+                    if self.row_locked:
+                        db.row_lock.release()
+                        self.row_locked = False
 
             def execute(self, sql, params=None):
                 assert not self.closed
@@ -38,11 +60,16 @@ class SimulatedDatabase:
                     assert db.lock.acquire(timeout=2)
                     self.locked = True
                 elif sql.startswith('UPDATE'):
-                    assert self.locked
+                    assert self.row_locked
                     assert 'private-token' not in sql and '%s' in sql
                     db.ciphertext = params[0]
                 elif sql.startswith('SELECT ciphertext'):
-                    assert self.locked
+                    if sql.endswith('FOR UPDATE'):
+                        assert self.transaction_open and not self.row_locked
+                        assert db.row_lock.acquire(timeout=2)
+                        self.row_locked = True
+                    else:
+                        assert self.locked
                 else:
                     raise AssertionError(sql)
                 return self

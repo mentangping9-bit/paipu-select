@@ -36,7 +36,14 @@ function detail(a){
  pair(list,'진행 중·결과 미확인',number(a.usage?.unfinished));
  if(b){pair(list,'최근 10분 / 6시간',number(b.short_attempts)+' / '+number(b.long_attempts));pair(list,'보호 대기',t('{n}초',{n:Math.max(a.cooldown_seconds||0,b.retry_after||0)}));pair(list,'조회 여유 회복 간격',t('{n}초',{n:b.refill_seconds}));}
  if(a.unavailable_reason)pair(list,'로그인 확인',a.unavailable_reason);
- box.append(list);return box;
+ box.append(list);
+ if(snapshot.controls&&a.revision){
+  const button=el('button',t('계정 삭제'),'btn outline operator-delete');
+  button.type='button';
+  button.onclick=()=>document.dispatchEvent(new CustomEvent('paipu-delete-account',{detail:a}));
+  box.append(button);
+ }
+ return box;
 }
 function renderAccounts(){
  const table=el('table',undefined,'operator-accounts'), head=table.createTHead().insertRow();
@@ -56,6 +63,7 @@ function renderAccounts(){
   if(expanded===a.slot){const d=more.insertCell();d.colSpan=5;d.append(detail(a));}
  }
  $('usageCards').replaceChildren(table);$('accountFilterEmpty').hidden=rows.length!==0;
+ $('accountFilterEmpty').textContent=t(snapshot.accounts.length?'확인이 필요한 계정이 없습니다.':'등록된 조회 계정이 없습니다.');
 }
 function renderTrend(){
  const all=snapshot.daily_usage?.days||[], days=all.slice(-Number($('usagePeriod').value||7));
@@ -86,13 +94,28 @@ function renderTrend(){
 }
 function render(data){
  snapshot=data;
+ const controls=data.controls;
+ $('operatorModeControls').hidden=!controls;
+ $('operatorAddAccount').hidden=!controls;
+ if(controls){
+  const paused=controls.maintenance===true;
+  $('operatorModeBadge').textContent=t(paused?'점검 모드':'운영 모드');
+  $('operatorModeBadge').className='operator-badge '+(paused?'warn':'ok');
+  $('operatorModeBtn').textContent=t(paused?'운영 모드로 전환':'점검 모드로 전환');
+  $('operatorModeNote').textContent=t(paused?'방문자에게 점검 안내를 표시하고 패보 조회를 받지 않습니다.':'패보 조회를 받고 있습니다. 작혼 연결 상태는 계정 현황에서 확인할 수 있습니다.');
+  $('operatorAccountCount').textContent=t('{n} / {capacity}개 등록',{n:data.accounts.length,capacity:controls.capacity});
+  $('operatorAddBtn').disabled=data.accounts.length>=controls.capacity;
+ }
  const list=$('sdkIncidentList');list.replaceChildren();
  for(const event of [...(data.sdk_failures||[])].sort((a,b)=>b.at-a.at)){
   const detail=I.sdkDetail(event);
   if(detail)list.append(el('li',date(event.at)+'  #'+event.slot+'  '+detail));
  }
  $('sdkIncidentPanel').hidden=!list.children.length;
- const total=data.accounts.reduce((s,a)=>({today:s.today+(a.usage?.today?.attempts||0),total:s.total+(a.usage?.total?.attempts||0),success:s.success+(a.usage?.today?.successes||0),failure:s.failure+(a.usage?.today?.failures||0),last:Math.max(s.last,a.usage?.last_attempt_at||0)}),{today:0,total:0,success:0,failure:0,last:0});
+ const summary=data.usage_summary;
+ const total=summary?{today:summary.today.attempts,total:summary.total.attempts,success:summary.today.successes,
+                       failure:summary.today.failures,last:summary.last_attempt_at}
+      :data.accounts.reduce((s,a)=>({today:s.today+(a.usage?.today?.attempts||0),total:s.total+(a.usage?.total?.attempts||0),success:s.success+(a.usage?.today?.successes||0),failure:s.failure+(a.usage?.today?.failures||0),last:Math.max(s.last,a.usage?.last_attempt_at||0)}),{today:0,total:0,success:0,failure:0,last:0});
  $('usageTodayTotal').textContent=number(total.today);$('usageAllTotal').textContent=number(total.total);
  $('usageTodayOutcomes').textContent=t('성공 {s} · 실패 {f}',{s:number(total.success),f:number(total.failure)});
  const ready=data.accounts.filter(a=>a.authenticated&&!a.unavailable_reason&&!(a.cooldown_seconds>0)&&!(data.scheduler?.accounts?.[String(a.slot)]?.retry_after>0)).length;

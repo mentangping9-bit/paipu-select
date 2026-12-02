@@ -28,6 +28,7 @@ from contextlib import nullcontext
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from service_account import ServiceAccount, SessionVault, SlotVault, AccountPool, AccountsCooling, MAX_ACCOUNTS
 from postgres_vault import PostgresVault, VaultBusy, VaultCorrupt, VaultUnavailable
+from operator_config import AccountChanged, AccountRegistry, MaintenanceMode, ServiceMode
 from replay_admission import ReplayAdmission, ReplayLimited, ReplayQueue
 from replay_policy import PER_MINUTE, MIN_INTERVAL, ACCOUNT_REST, CIRCUIT_REST, LOCKED_THRESHOLD, CONGESTION_MESSAGE
 from game_runtime import GameRuntime
@@ -113,18 +114,25 @@ class Session:
     game_verified: bool = False
     operation: threading.Lock = field(default_factory=threading.Lock, repr=False)
     pending_code: bool = False  # Browser-only state; never persisted as a credential.
+    pending_slot: int | None = None
+    pending_revision: str | None = None
 
 sessions: dict[str, Session] = {}
 auth_attempts: dict[str, list[float]] = {}
 lock = threading.RLock()
 
 
-def configure_service_account(slot=1):
+def account_settings(slot):
     email = os.getenv('PAIPU_SERVICE_EMAIL' + (f'_{slot}' if slot > 1 else ''), '').strip().lower()
     region = os.getenv('PAIPU_SERVICE_REGION' + (f'_{slot}' if slot > 1 else ''),
                        os.getenv('PAIPU_SERVICE_REGION', 'kr')).strip().lower()
-    if email and (not EMAIL.fullmatch(email) or region not in ('kr', 'jp', 'en')):
+    if email and (not EMAIL.fullmatch(email) or len(email) > 254 or region not in ('kr', 'jp', 'en')):
         raise ValueError('공용 계정 환경 설정이 올바르지 않습니다.')
+    return email, region
+
+
+def configure_service_account(slot=1, *, eager=True):
+    email, region = account_settings(slot)
     path, key = os.getenv('PAIPU_ACCOUNT_FILE', ''), os.getenv('PAIPU_ACCOUNT_KEY', '')
     database = os.getenv('PAIPU_DATABASE_URL', '')
     if path and database:
@@ -136,15 +144,29 @@ def configure_service_account(slot=1):
         vault = SlotVault(vault, slot, region)
     if slot > 1 and not database:
         raise ValueError('추가 조회 계정은 암호화된 DB 저장소가 필요합니다.')
-    return ServiceAccount(email, region, Session, vault)
+    return ServiceAccount(email, region, Session, vault, eager=eager)
 
 
-service_account = configure_service_account()
-service_pool = AccountPool([service_account] + [configure_service_account(slot) for slot in range(2, MAX_ACCOUNTS+1)
-                          if os.getenv(f'PAIPU_SERVICE_EMAIL_{slot}')],load_control=True)
+service_account = configure_service_account(eager=not os.getenv('PAIPU_DATABASE_URL'))
+service_mode = None
+if isinstance(service_account.vault, SlotVault):
+    vault = service_account.vault.vault
+    initial = {slot: settings for slot in range(1, MAX_ACCOUNTS+1)
+               if (settings := account_settings(slot))[0]}
+    registry = AccountRegistry(vault, initial, Session, MAX_ACCOUNTS)
+    service_mode = ServiceMode(vault, MAINTENANCE)
+    service_pool = AccountPool(registry.accounts(None), registry=registry,
+                               maintenance_default=MAINTENANCE, load_control=True)
+else:
+    service_pool = AccountPool([service_account] + [configure_service_account(slot) for slot in range(2, MAX_ACCOUNTS+1)
+                               if os.getenv(f'PAIPU_SERVICE_EMAIL_{slot}')], load_control=True)
 if isinstance(service_pool.vault, PostgresVault):
     from replay_store import ReplayStore
     replay_admission.durable = ReplayStore(service_pool.vault)
+
+
+def maintenance_enabled():
+    return service_mode.read() if service_mode else MAINTENANCE
 
 
 def extract_share_url(text: str) -> str:
@@ -295,6 +317,8 @@ def fetch_from_mahjongsoul(text: str, session: Session, account=None) -> dict:
 
 
 def public_fetch_error(error: Exception) -> tuple[int, dict]:
+    if isinstance(error, MaintenanceMode):
+        return 503, MAINTENANCE_ERROR
     if isinstance(error,ReplayLimited):
         return error.status, {'code':error.code,'retry_after':error.retry_after,
             'retry_at':time.time()+error.retry_after,
@@ -539,16 +563,20 @@ class Handler(SimpleHTTPRequestHandler):
             raise ValueError('요청은 JSON 객체여야 합니다.')
         return value
 
-    def _operator_authorized(self):
-        if not service_account.configured:
+    def _operator_required(self):
+        return bool(service_pool.registry or service_account.configured or OPERATOR_KEY)
+
+    def _operator_authorized(self, *, required=False):
+        if not required and not self._operator_required():
             return True
-        supplied = self.headers.get('X-Paipu-Operator-Key', '')
+        values = self.headers.get_all('X-Paipu-Operator-Key', [])
+        supplied = values[0] if len(values) == 1 else ''
         return bool(32 <= len(OPERATOR_KEY) <= 128 and len(supplied) <= 128 and
                     secrets.compare_digest(supplied.encode('utf-8'), OPERATOR_KEY.encode('utf-8')))
 
     def _serve_index(self, query, *, send_body=True):
         setup = parse_qs(query).get('setup') == ['1']
-        page = 'maintenance.html' if MAINTENANCE and not setup else 'index.html'
+        page = 'maintenance.html' if not setup and maintenance_enabled() else 'index.html'
         html = (PUBLIC / page).read_text(encoding='utf-8')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js', 'converter.js', 'link-utils.js', 'i18n.js', 'styles.css'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
@@ -578,14 +606,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if urlsplit(self.path).path == '/api/service/status':
-            if MAINTENANCE:
+            if maintenance_enabled():
                 return self.json_reply(200, {'maintenance':True, 'paused':True, 'retry_after':0})
             available, data = public_service_status.read()
             if not available:
                 return self.json_reply(503, {'code': 'SERVICE_STATUS_UNAVAILABLE'})
             return self.json_reply(200, data)
         if urlsplit(self.path).path == '/api/convert/status':
-            if MAINTENANCE:
+            if maintenance_enabled():
                 return self.json_reply(503, MAINTENANCE_ERROR)
             ticket = parse_qs(urlsplit(self.path).query).get('job', [''])[0]
             if not re.fullmatch(r'[A-Za-z0-9_-]{32}', ticket):
@@ -600,8 +628,11 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.11.3',
-                                  'maintenance': MAINTENANCE,
+                                  'version': '3.12.0',
+                                  # Render probes this route even without a visitor.
+                                  # Use /api/service/status for the authoritative mode.
+                                  'maintenance': service_mode.enabled if service_mode else MAINTENANCE,
+                                  'operator_controls': service_pool.registry is not None,
                                   'game_connection_reuse': game_connections.stats(),
                                   'sdk_refresh_reuse_seconds': 300,
                                   'replay_cache_storage': 'encrypted_postgres' if replay_admission.durable else 'memory',
@@ -629,12 +660,16 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if urlsplit(self.path).path == '/api/auth/status':
             _, s = self._get_session()
-            self.json_reply(200, {'authenticated': bool(s and s.uid and s.token),
-                                  'email': s.email if s and s.uid else '',
-                                  'region': s.region if s and s.uid else 'kr',
-                                  'game_authenticated': bool(s and s.game_verified),
-                                  'operator_auth_required': service_account.configured,
-                                  **service_account.status(), **service_pool.flags()})
+            managed = service_pool.registry is not None
+            flags = service_pool.flags()
+            self.json_reply(200, {'authenticated': bool(not managed and s and s.uid and s.token),
+                                  'email': s.email if not managed and s and s.uid else '',
+                                  'region': s.region if not managed and s and s.uid else 'kr',
+                                  'game_authenticated': bool(not managed and s and s.game_verified),
+                                  'operator_auth_required': self._operator_required(),
+                                  'operator_manages_accounts': managed,
+                                  **service_account.status(), **flags,
+                                  **({'shared_configured': True, 'shared_accounts': []} if managed else {})})
             return
         request_url = urlsplit(self.path)
         self.path = request_url.path
@@ -651,8 +686,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         action = urlsplit(self.path).path
-        if MAINTENANCE and action == '/api/convert':
+        if action == '/api/convert' and maintenance_enabled():
             return self.json_reply(503, MAINTENANCE_ERROR)
+        operator_action = action.startswith('/api/operator/')
+        managed = service_pool.registry is not None
         s = None
         held_operation = None
         auth_slot = None
@@ -664,13 +701,30 @@ class Handler(SimpleHTTPRequestHandler):
                 held_operation.release()
                 held_operation = None
             return self.json_reply(status, data, **kwargs)
-        if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts', '/api/convert'):
+        if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts',
+                          '/api/operator/mode', '/api/operator/accounts/add', '/api/operator/accounts/delete',
+                          '/api/convert'):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
             body = self._read_request()
-            if action.startswith('/api/auth/') and not self._operator_authorized():
+            if (operator_action or action.startswith('/api/auth/')) and not self._operator_authorized(required=operator_action):
                 return self.json_reply(403, {'code': 'OPERATOR_AUTH_REQUIRED',
                     'error': '공용 계정의 인증 설정에는 운영자 인증키가 필요합니다.'})
+            if operator_action:
+                if not managed or service_mode is None:
+                    return self.json_reply(503, {'code':'OPERATOR_STORAGE_REQUIRED',
+                        'error':'운영 설정을 변경하려면 암호화된 DB 저장소가 필요합니다.'})
+                if action == '/api/operator/mode':
+                    enabled = body.get('maintenance')
+                    service_mode.set(enabled)
+                    if enabled:
+                        replay_queue.cancel_pending(503, MAINTENANCE_ERROR)
+                    return self.json_reply(200, {'ok': True, 'maintenance': enabled})
+                if action == '/api/operator/accounts/add':
+                    slot = service_pool.edit_registry('add', email=body.get('email'), region=body.get('region'))
+                else:
+                    slot = service_pool.edit_registry('delete', slot=body.get('slot'), revision=body.get('revision'))
+                return self.json_reply(200, {'ok': True, 'slot': slot})
             if action == '/api/auth/accounts':
                 return self.json_reply(200, {**service_pool.operator_status(),
                     'limit_per_minute':PER_MINUTE, 'queue_enabled':REPLAY_QUEUE_ENABLED,
@@ -679,11 +733,16 @@ class Handler(SimpleHTTPRequestHandler):
                         'retry_after':max(0,int(replay_admission.policy_state['circuit_until']-replay_admission.clock()))}})
             if action == '/api/auth/send-code':
                 use_service = body.get('service_account') is True
-                if use_service and not service_account.configured:
+                if managed and not use_service:
+                    raise ValueError('등록할 조회 계정을 선택해 주세요.')
+                if use_service and not (managed or service_account.configured):
                     raise ValueError('공용 계정이 설정되지 않았습니다.')
-                selected_account = service_pool.registration_account(body.get('account_slot', 1)) if use_service else service_account
+                selected_account = service_pool.registration_account(body.get('account_slot', 1), refresh=True) if use_service else service_account
                 if use_service:
                     auth_slot = body.get('account_slot', 1)
+                revision = selected_account.vault.spec.revision if managed else None
+                if managed and body.get('revision') != revision:
+                    raise AccountChanged('계정 목록이 변경되었습니다. 새로고침 후 다시 선택해 주세요.')
                 email = selected_account.email if use_service else str(body.get('email', '')).strip().lower()
                 region = selected_account.region if use_service else str(body.get('region', 'kr')).lower()
                 if region not in ('kr','jp','en'):
@@ -709,14 +768,19 @@ class Handler(SimpleHTTPRequestHandler):
                 # not be exchangeable through this browser if the send fails.
                 # Keep the separate resend timestamp and saved game sessions.
                 s.pending_code = False
+                s.pending_slot, s.pending_revision = None, None
                 _converter()
                 from regional_auth import regional_client
-                client = regional_client(region, s.device_id if s.region == region else '')
-                asyncio.run(asyncio.wait_for(client.send_email_code(email), timeout=40))
+                client = regional_client(region, s.device_id if (s.email, s.region) == (email, region) else '')
+                with selected_account.vault_lock() if managed else nullcontext():
+                    if managed:
+                        selected_account.vault.load()  # Refuse to send to a removed or replaced slot.
+                    asyncio.run(asyncio.wait_for(client.send_email_code(email), timeout=40))
                 device = client.device_id
                 with lock:
                     s.email, s.device_id, s.region, s.code_sent = email, device, region, time.monotonic()
                     s.pending_code = True
+                    s.pending_slot, s.pending_revision = auth_slot, revision
                     s.uid, s.token = "", ""
                     s.fresh_token_at = 0
                     s.game_verified = False
@@ -729,14 +793,14 @@ class Handler(SimpleHTTPRequestHandler):
                 _, host = parse_url(url)
                 if host in ('game.maj-soul.com', 'game.maj-soul.net'):
                     raise ValueError('중국 서버 링크는 별도의 중국 서버 계정 인증이 필요합니다.')
-                s = next((a.ready_session() for a in service_pool.accounts if a.status()['shared_ready']), None) or s
-                # Preserve primary restore-on-demand behavior after DB recovery.
-                s = s or service_account.ready_session()
-                if not s or not s.uid or not s.token:
-                    message = ('공용 조회 계정의 최초 인증이 필요합니다. 운영자 설정 화면에서 인증해 주세요.'
-                               if service_account.configured else '먼저 Yostar 이메일 인증을 완료해 주세요.')
-                    return self.json_reply(401, {'error': message, 'needs_auth': True})
-                if service_pool.owner(s):
+                if not managed:
+                    s = next((a.ready_session() for a in service_pool.accounts if a.status()['shared_ready']), None) or s
+                    s = s or service_account.ready_session()
+                    if not s or not s.uid or not s.token:
+                        message = ('공용 조회 계정의 최초 인증이 필요합니다. 운영자 설정 화면에서 인증해 주세요.'
+                                   if service_account.configured else '먼저 Yostar 이메일 인증을 완료해 주세요.')
+                        return self.json_reply(401, {'error': message, 'needs_auth': True})
+                if managed or service_pool.owner(s):
                     from paipu_vendor.mahjong_url_parser.urls import parse_replay_url
                     key = ('international', parse_replay_url(url).replay_id)
                     if REPLAY_QUEUE_ENABLED:
@@ -761,7 +825,18 @@ class Handler(SimpleHTTPRequestHandler):
                 if not s.pending_code:
                     return auth_reply(409, {'code':'NO_PENDING_EMAIL_CODE',
                         'error':'인증 메일 발송이 확인된 계정이 없습니다.'})
-                if 'account_slot' in body:
+                if managed:
+                    slot = body.get('account_slot')
+                    if type(slot) is not int or slot != s.pending_slot or body.get('revision') != s.pending_revision:
+                        raise AccountChanged('선택한 계정의 인증 메일 발송 기록이 없습니다.')
+                    try:
+                        selected_account = service_pool.registration_account(slot, refresh=True)
+                    except ValueError:
+                        raise AccountChanged('조회 계정이 삭제되거나 변경되었습니다. 계정 목록을 새로고침해 주세요.') from None
+                    if selected_account.vault.spec.revision != s.pending_revision:
+                        raise AccountChanged('조회 계정이 삭제되거나 변경되었습니다. 계정 목록을 새로고침해 주세요.')
+                    auth_slot = slot
+                elif 'account_slot' in body:
                     target = service_pool.registration_account(body['account_slot'])
                     if (target.email, target.region) != (s.email, s.region):
                         return auth_reply(409, {'code':'NO_PENDING_EMAIL_CODE',
@@ -774,10 +849,13 @@ class Handler(SimpleHTTPRequestHandler):
                 _converter()
                 from regional_auth import regional_client
                 client = regional_client(s.region, s.device_id)
-                selected_account = next((a for a in service_pool.accounts if a.email == s.email and a.region == s.region), service_account)
-                if selected_account.configured and (s.email, s.region) == (selected_account.email, selected_account.region):
-                    auth_slot = service_pool.accounts.index(selected_account) + 1
+                if not managed:
+                    selected_account = next((a for a in service_pool.accounts if a.email == s.email and a.region == s.region), service_account)
+                    if selected_account.configured and (s.email, s.region) == (selected_account.email, selected_account.region):
+                        auth_slot = service_pool.accounts.index(selected_account) + 1
                 with selected_account.registration(s) as shared_registration:
+                    if managed and not shared_registration:
+                        raise AccountChanged('선택한 계정의 인증 메일 발송 기록이 없습니다.')
                     verified = asyncio.run(asyncio.wait_for(client.exchange_email_code(s.email, code), timeout=50))
                     with lock:
                         s.pending_code = False
@@ -785,6 +863,8 @@ class Handler(SimpleHTTPRequestHandler):
                         s.fresh_token_at = time.monotonic()
                         s.game_verified = False
                     enrolled = selected_account.enroll(s, registered=True) if shared_registration else False
+                    if managed:
+                        s.uid, s.token = '', ''
                 if enrolled and service_pool.eligible():
                     replay_queue.account_available()
                 return auth_reply(200, {'ok': True, 'authenticated': True,
@@ -793,6 +873,10 @@ class Handler(SimpleHTTPRequestHandler):
                 with lock:
                     sessions.pop(sid, None)
                 return self.json_reply(200, {'ok': True})
+        except AccountChanged as exc:
+            return auth_reply(409, {'code': 'ACCOUNT_CHANGED', 'error': str(exc)})
+        except MaintenanceMode:
+            return auth_reply(503, MAINTENANCE_ERROR)
         except (VaultBusy, VaultUnavailable, VaultCorrupt) as exc:
             if not isinstance(exc, VaultBusy):
                 service_account.storage_error = True

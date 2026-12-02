@@ -55,6 +55,7 @@ def safe_database_error(error):
 
 
 MAX_CIPHERTEXT_BYTES = 65536
+MAINTENANCE_KEY = 'service_maintenance'
 
 
 class PostgresVault:
@@ -152,16 +153,51 @@ class PostgresVault:
         finally:
             if connection is not None:connection.close()
 
-    def save(self, value):
-        raw = self.cipher.encrypt(json.dumps(value, ensure_ascii=False).encode()).decode('ascii')
+    def _write(self, connection, value):
+        raw = self.cipher.encrypt(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()).decode('ascii')
         if len(raw) > MAX_CIPHERTEXT_BYTES:
             raise VaultUnavailable('인증 정보가 저장소 크기 한도를 초과했습니다.')
+        result = connection.execute(
+            "UPDATE paipu_private.service_sessions SET ciphertext=%s, updated_at=now() "
+            "WHERE account_key = 'majsoul'", (raw,))
+        if result.rowcount != 1:
+            raise VaultUnavailable('계정 저장소의 초기 설정이 완료되지 않았습니다.')
+
+    def _locked_row(self, connection):
+        row = connection.execute(
+            "SELECT ciphertext FROM paipu_private.service_sessions WHERE account_key = 'majsoul' FOR UPDATE"
+        ).fetchone()
+        if row is None:
+            raise VaultUnavailable('계정 저장소의 초기 설정이 완료되지 않았습니다.')
+        return self._decode(row[0]) or {'version': 1}
+
+    def save(self, value):
         with self.locked():
+            connection = self.local.connection
             try:
-                result = self.local.connection.execute(
-                    "UPDATE paipu_private.service_sessions SET ciphertext=%s, updated_at=now() "
-                    "WHERE account_key = 'majsoul'", (raw,))
-                if result.rowcount != 1:
-                    raise VaultUnavailable('계정 저장소의 초기 설정이 완료되지 않았습니다.')
+                with connection.transaction():
+                    # A mode change can commit while this advisory lock is held
+                    # for a slow game request. Never overwrite it from an older
+                    # token/account snapshot.
+                    current = self._locked_row(connection)
+                    updated = {k: v for k, v in value.items() if k != MAINTENANCE_KEY}
+                    if MAINTENANCE_KEY in current:
+                        updated[MAINTENANCE_KEY] = current[MAINTENANCE_KEY]
+                    self._write(connection, updated)
             except self.driver.Error:
                 raise VaultUnavailable('인증 정보를 영구 저장하지 못했습니다. 저장소 연결을 확인해 주세요.') from None
+
+    def set_maintenance(self, enabled):
+        if type(enabled) is not bool:
+            raise ValueError('서비스 모드를 선택해 주세요.')
+        try:
+            # Hold a row lock only during this short transaction. Do not wait
+            # on the advisory lock used for upstream login and replay I/O.
+            with self.driver.connect(**self.settings, autocommit=True) as connection:
+                with connection.transaction():
+                    current = self._locked_row(connection)
+                    if current.get(MAINTENANCE_KEY) is not enabled:
+                        current[MAINTENANCE_KEY] = enabled
+                        self._write(connection, current)
+        except self.driver.Error:
+            raise VaultUnavailable('서비스 모드 변경을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.') from None

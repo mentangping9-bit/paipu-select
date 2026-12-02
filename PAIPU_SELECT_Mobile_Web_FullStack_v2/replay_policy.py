@@ -81,7 +81,9 @@ def account_hold(account,usage=None):
 
 
 def locked_accounts(saved,now):
+    from operator_config import removed_holds
     usage=(saved or {}).get('usage',{}).get('accounts',{})
     slots=dict((saved or {}).get('accounts',{}))
     if (saved or {}).get('email'):slots['1']=saved
-    return sum(account_hold(value,usage.get(slot))>now for slot,value in slots.items())
+    locked = {slot for slot, value in slots.items() if account_hold(value,usage.get(slot)) > now}
+    return len(locked | removed_holds(saved, now))

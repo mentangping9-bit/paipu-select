@@ -86,3 +86,31 @@ def snapshot(saved, slot, now):
             'last_attempt_at': account.get('last_attempt_at'),
             'last_failure_at': account.get('last_failure_at'),
             'last_error_code': account.get('last_error_code')}
+
+
+def _combine(accounts, now):
+    total, today, last = [0, 0, 0], [0, 0, 0], 0
+    day = day_at(now)
+    for a in accounts:
+        total = [x+y for x,y in zip(total, a.get('total', [0, 0, 0]))]
+        if a.get('day') == day:
+            today = [x+y for x,y in zip(today, a.get('today', [0, 0, 0]))]
+        last = max(last, a.get('last_attempt_at', 0))
+    return {'day': day, 'total': total, 'today': today, 'last_attempt_at': last}
+
+
+def retire(saved, slot, now):
+    """Keep aggregate totals and chart history without keeping account identity."""
+    ensure_daily(saved, now)
+    usage = state(saved, now)
+    account = usage['accounts'].pop(str(slot), None)
+    if account:
+        usage['retired_totals'] = _combine([usage.get('retired_totals', {}), account], now)
+
+
+def summary(saved, now):
+    usage = (saved or {}).get('usage', {})
+    data = _combine([usage.get('retired_totals', {}), *usage.get('accounts', {}).values()], now)
+    for period in ('today', 'total'):
+        data[period] = dict(zip(('attempts', 'successes', 'failures'), data[period]))
+    return data

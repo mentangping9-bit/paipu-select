@@ -28,8 +28,18 @@ function setReplayCooldown(data,response){
 
 let rounds = []; let chosen = new Set(); let mode = 'url'; let latestFile = ''; let busy = false;
 let koreanServerReady = null; let authenticated = false; let sharedReady = false; let serviceSetup = false;
+let managedAccounts=false, accountSnapshot=null, authBusy=false, editing=false;
 const operatorMode = new URL(location.href).searchParams.get('setup') === '1';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
+function showMaintenance(enabled){
+ if(operatorMode)return;
+ document.body.dataset.siteMode=enabled?'maintenance':'operation';
+ $('siteMaintenance').hidden=!enabled;
+}
+document.addEventListener('paipu-maintenance-mode',event=>showMaintenance(event.detail));
+document.addEventListener('paipu-service-status-unavailable',()=>{
+ if(backend.origin&&document.body.dataset.siteMode==='loading')showMaintenance(true);
+});
 // Hidden entry is navigation only; server-side operator authorization is unchanged.
 const openOperator=()=>location.assign((backend.origin||location.origin)+'/?setup=1');
 document.addEventListener('keydown',event=>{if(event.altKey&&event.shiftKey&&event.code==='KeyA'){event.preventDefault();openOperator();}});
@@ -87,6 +97,7 @@ function renderQueue(data){
 async function replayResponse(response){
  const data=await response.json().catch(()=>({}));
  if(!response.ok){
+   if(data.code==='SERVICE_MAINTENANCE')showMaintenance(true);
   if(response.status===429||response.status===503)setReplayCooldown(data,response);
   if(response.status===401)await refreshAuth();
   throw Error(apiError(data,response.status));
@@ -185,7 +196,7 @@ function apiError(data,status){
 async function api(path, value={}) {
   const res=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(serviceSetup?{'X-Paipu-Operator-Key':$('operatorKeyInput').value}:{})},body:JSON.stringify(value)});
   const data=await res.json().catch(()=>({}));
-  if(!res.ok)throw Object.assign(Error(apiError(data,res.status)),{hideCode:data.stage==='sdk_login'||data.code==='NO_PENDING_EMAIL_CODE'});
+  if(!res.ok)throw Object.assign(Error(apiError(data,res.status)),{hideCode:data.stage==='sdk_login'||['NO_PENDING_EMAIL_CODE','ACCOUNT_CHANGED'].includes(data.code)});
   return data;
 }
 async function refreshAuth(){
@@ -198,7 +209,8 @@ async function refreshAuth(){
 function renderAuth(data){
     authenticated=!!data.authenticated;
     sharedReady=!!data.shared_ready;
-    serviceSetup=operatorMode&&!!data.shared_configured;
+    managedAccounts=operatorMode&&data.operator_manages_accounts===true;
+    serviceSetup=operatorMode&&(!!data.shared_configured||!!data.operator_auth_required);
     $('personalEmailFields').hidden=serviceSetup;
     $('operatorAccess').hidden=!serviceSetup;
     $('sendCodeBtn').textContent=serviceSetup?t('공용 계정 인증 메일 발송'):t('인증 메일 발송');
@@ -218,60 +230,136 @@ function renderAuth(data){
       if(operatorMode)$('authInfo').textContent=t('지정된 공용 계정만 등록됩니다. 일반 방문자에게 이메일·토큰은 공개되지 않습니다. 인증이 만료되면 운영자가 다시 인증해야 합니다.');
     }
     $('accountSlotField').hidden=!serviceSetup;
-    if(serviceSetup){
-      const selected=$('accountSlot').value;
-      $('accountSlot').replaceChildren();
-      for(const account of data.shared_accounts||[{slot:1,ready:sharedReady}]){
-        const option=document.createElement('option');option.value=String(account.slot);
-        option.textContent=t('조회 계정 {n}',{n:account.slot})+' · '+String(account.region||'kr').toUpperCase()+' · '+(account.ready?t('연결됨'):t('최초 인증 필요'));
-        $('accountSlot').append(option);
-      }
-      if([...$('accountSlot').options].some(o=>o.value===selected))$('accountSlot').value=selected;
-    }
+    if(serviceSetup)fillAccountOptions();
     $('authLoggedOut').hidden=authenticated&&!serviceSetup;
     $('authLoggedIn').hidden=!authenticated||serviceSetup;
     $('signedInEmail').textContent=(data.email||t('로그인됨'))+' · '+String(data.region||'kr').toUpperCase();
     if(authenticated){$('regionSelect').value=data.region||'kr';$('regionSelect').disabled=true;}else{$('regionSelect').disabled=serviceSetup;}
-    if(serviceSetup){const selected=(data.shared_accounts||[]).find(a=>String(a.slot)===$('accountSlot').value);if(selected)$('regionSelect').value=selected.region||'kr';}
+    updateAccountSelection();
     $('authStatus').textContent=operatorMode&&data.shared_configured?(sharedReady?t('공용 조회 계정 연결됨'):t('공용 계정 최초 인증 필요')):authenticated?(data.game_authenticated?t('게임 로그인 및 패보 조회 확인됨'):t('이메일 인증 완료 · 게임 로그인은 조회 시 확인')):t('작혼 패보를 읽기 위한 이메일 인증');
 }
 function hidePendingCode(){$('verifyRow').hidden=true;$('codeInput').value='';}
+function optionAccounts(){
+ return managedAccounts ? accountSnapshot?.accounts||[] : authSnapshot?.shared_accounts||[{slot:1,ready:sharedReady}];
+}
+function fillAccountOptions(preferred){
+ const picker=$('accountSlot');
+ const selected=String(preferred??picker.value);
+ const before=picker.selectedOptions[0]?.dataset.revision;
+ picker.replaceChildren();
+ for(const account of optionAccounts()){
+  const option=document.createElement('option');
+  option.value=String(account.slot);
+  if(account.revision)option.dataset.revision=account.revision;
+  const ready=account.authenticated??account.ready;
+  option.textContent=t('조회 계정 {n}',{n:account.slot})+' · '+String(account.region||'kr').toUpperCase()+' · '+(ready?t('연결됨'):t('최초 인증 필요'));
+  picker.append(option);
+ }
+ if([...picker.options].some(o=>o.value===selected))picker.value=selected;
+ if(managedAccounts&&before!==picker.selectedOptions[0]?.dataset.revision)hidePendingCode();
+ updateAccountSelection();
+}
+function updateAccountSelection(){
+ const picker=$('accountSlot');
+ const selected=optionAccounts().find(a=>String(a.slot)===picker.value);
+ if(serviceSetup&&selected)$('regionSelect').value=selected.region||'kr';
+ picker.disabled=authBusy||!selected;
+ $('sendCodeBtn').disabled=authBusy||(serviceSetup&&!selected);
+ $('operatorSettings').hidden=managedAccounts&&!accountSnapshot;
+}
+function enrollmentTarget(){
+ const slot=$('accountSlot');
+ return {account_slot:Number(slot.value),...(managedAccounts?{revision:slot.selectedOptions[0]?.dataset.revision}:{})};
+}
 function authError(e){
  if(e.hideCode)hidePendingCode();
  const el=$('authFeedback');el.textContent=e.message;el.hidden=false;el.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 $('sendCodeBtn').onclick=async()=>{
-  const btn=$('sendCodeBtn');btn.disabled=true;
-  $('accountSlot').disabled=true;hidePendingCode();clearError();btn.textContent=t('발송 중…');
+  const btn=$('sendCodeBtn');authBusy=true;updateAccountSelection();
+  hidePendingCode();clearError();btn.textContent=t('발송 중…');
   try{
-    await api('/api/auth/send-code',serviceSetup?{service_account:true,account_slot:Number($('accountSlot').value)}:{email:$('emailInput').value.trim(),region:$('regionSelect').value});
+    await api('/api/auth/send-code',serviceSetup?{service_account:true,...enrollmentTarget()}:{email:$('emailInput').value.trim(),region:$('regionSelect').value});
     $('operatorSettings').open=true;$('verifyRow').hidden=false;toast('Yostar 인증 메일을 확인해 주세요.');$('codeInput').focus();
   }catch(e){authError(e);}
-  finally{$('accountSlot').disabled=false;btn.disabled=false;btn.textContent=serviceSetup?t('공용 계정 인증 메일 발송'):t('인증 메일 발송');}
+  finally{authBusy=false;updateAccountSelection();btn.textContent=serviceSetup?t('공용 계정 인증 메일 발송'):t('인증 메일 발송');}
 };
-let accountSnapshot=null;
-function renderAccounts(data){
+function renderAccounts(data, preferred){
  accountSnapshot=data;
+ if(serviceSetup)fillAccountOptions(preferred);
  globalThis.PaipuOperatorDashboard.render(data);
 }
+async function readAccounts(preferred){
+ const key=$('operatorKeyInput').value;
+ const data=await api('/api/auth/accounts');
+ if(key!==$('operatorKeyInput').value)return false;
+ renderAccounts(data, preferred);return true;
+}
 async function refreshAccounts(){
- if(!serviceSetup)return;
+ if(!serviceSetup||editing)return;
  const key=$('operatorKeyInput').value,button=$('accountStatusBtn');
  button.disabled=true;button.textContent=t('불러오는 중…');
- try{const data=await api('/api/auth/accounts');if(key===$('operatorKeyInput').value)renderAccounts(data);}catch(e){authError(e);}
+ clearError();
+ try{await readAccounts();}catch(e){if(key===$('operatorKeyInput').value)authError(e);}
  finally{button.disabled=false;button.textContent=t('조회·새로고침');}
 }
 $('accountStatusBtn').onclick=refreshAccounts;
-$('operatorKeyInput').addEventListener('input',()=>{accountSnapshot=null;clearError();hidePendingCode();globalThis.PaipuOperatorDashboard.clear();});
-$('accountSlot').onchange=()=>{$('verifyRow').hidden=true;$('codeInput').value='';clearError();const selected=(authSnapshot?.shared_accounts||[]).find(a=>String(a.slot)===$('accountSlot').value);if(selected)$('regionSelect').value=selected.region||'kr';globalThis.PaipuOperatorDashboard.selectedAccount();};
+$('operatorKeyInput').addEventListener('keydown',event=>{if(event.key==='Enter'&&!$('accountStatusBtn').disabled)refreshAccounts();});
+$('operatorKeyInput').addEventListener('input',()=>{
+ accountSnapshot=null;clearError();hidePendingCode();globalThis.PaipuOperatorDashboard.clear();
+ $('operatorAddForm').reset();$('operatorAddAccount').open=false;
+ if(managedAccounts)fillAccountOptions();
+});
+$('accountSlot').onchange=()=>{hidePendingCode();clearError();updateAccountSelection();globalThis.PaipuOperatorDashboard.selectedAccount();};
+async function editOperator(path, data, button, after){
+ if(editing||authBusy||!accountSnapshot?.controls)return;
+ editing=true;button.disabled=true;clearError();
+ const key=$('operatorKeyInput').value;
+ try{
+  const result=await api('/api/operator/'+path,data);
+  if(key===$('operatorKeyInput').value)await after(result);
+ }catch(e){if(key===$('operatorKeyInput').value)authError(e);}
+ finally{
+  editing=false;
+  button.disabled=button===$('operatorAddBtn')&&accountSnapshot?.accounts.length>=accountSnapshot?.controls?.capacity;
+ }
+}
+$('operatorModeBtn').onclick=()=>{
+ const enabled=accountSnapshot?.controls?.maintenance===false;
+ return editOperator('mode',{maintenance:enabled},$('operatorModeBtn'),result=>{
+  // This response is sent only after the mode has committed to storage.
+  renderAccounts({...accountSnapshot,controls:{...accountSnapshot.controls,maintenance:result.maintenance}});
+  toast(result.maintenance?'점검 모드로 바꿨어요.':'운영 모드로 바꿨어요.');
+ });
+};
+$('operatorAddForm').onsubmit=event=>{
+ event.preventDefault();
+ if(!event.currentTarget.reportValidity())return;
+ return editOperator('accounts/add',{email:$('operatorNewEmail').value,region:$('operatorNewRegion').value},$('operatorAddBtn'),async result=>{
+  $('operatorAddForm').reset();$('operatorAddAccount').open=false;
+  toast('계정을 등록했습니다.');
+  if(await readAccounts(result.slot)){
+   $('operatorSettings').open=true;$('accountSlot').focus();
+  }
+ });
+};
+document.addEventListener('paipu-delete-account',event=>{
+ const a=event.detail,button=$('account-detail-'+a.slot)?.querySelector('.operator-delete');
+ if(!button||editing||authBusy||!accountSnapshot?.controls||
+    !window.confirm(t('{email} 계정을 삭제할까요? 저장된 로그인이 삭제됩니다.',{email:a.email})))return;
+ return editOperator('accounts/delete',{slot:a.slot,revision:a.revision},button,async()=>{
+  if($('accountSlot').value===String(a.slot))hidePendingCode();
+  toast('계정을 삭제했습니다.');await readAccounts();$('accountFilter').focus();
+ });
+});
 $('verifyBtn').onclick=async()=>{
-  const btn=$('verifyBtn');btn.disabled=true;btn.textContent=t('인증 중…');clearError();
+  const btn=$('verifyBtn');authBusy=true;updateAccountSelection();btn.disabled=true;btn.textContent=t('인증 중…');clearError();
   try{
-    await api('/api/auth/verify',{code:$('codeInput').value.trim(),...(serviceSetup?{account_slot:Number($('accountSlot').value)}:{})});
+    await api('/api/auth/verify',{code:$('codeInput').value.trim(),...(serviceSetup?enrollmentTarget():{})});
     hidePendingCode();await refreshAuth();if(serviceSetup)await refreshAccounts();toast('인증 성공.');
     if(!serviceSetup && $('paipuInput').value.trim() && validUrl($('paipuInput').value))await loadFromUrl();
   }catch(e){authError(e);}
-  finally{btn.disabled=false;btn.textContent=t('로그인');}
+  finally{authBusy=false;updateAccountSelection();btn.disabled=false;btn.textContent=t('로그인');}
 };
 $('logoutBtn').onclick=async()=>{
   try{await api('/api/auth/logout');await refreshAuth();toast('로그아웃했습니다.');}
@@ -284,7 +372,7 @@ async function detectKoreanProvider(){
     koreanServerReady=data.kr_fetch_available===true;
     if(!koreanServerReady){$('backendDetail').textContent=t('패보 변환 라이브러리 로딩에 실패했습니다. 서버 설치 상태를 확인해 주세요.');$('backendInfo').hidden=false;}
     await refreshAuth();
-  }catch(e){$('backendDetail').textContent=t('패보 서버가 실행되고 있지 않습니다. 웹서버로 사이트를 열어야 합니다.');$('backendInfo').hidden=false;}
+  }catch(e){if(backend.origin)showMaintenance(true);$('backendDetail').textContent=t('패보 서버가 실행되고 있지 않습니다. 웹서버로 사이트를 열어야 합니다.');$('backendInfo').hidden=false;}
 }
 document.addEventListener('paipu-language-change',()=>{
  clearError();$('toast').hidden=true;renderServerState();

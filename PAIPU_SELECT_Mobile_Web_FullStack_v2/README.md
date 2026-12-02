@@ -1,5 +1,25 @@
 # PAIPU SELECT application
 
+## v3.12.0 · live operator controls
+
+Open `/?setup=1`, enter the existing operator key, and load the dashboard.
+The mode button changes service availability without a deploy. Maintenance
+blocks public conversions and ends waiting requests while leaving the
+operator page and an in-flight retrieval alone. Operation mode accepts
+requests again; it does not authenticate an account or test Yostar.
+
+Add an email and region to reserve one of the existing 20 slots. Email
+verification is separate. Expand an account row to remove it with confirmation.
+Removal clears saved credentials and invalidates older verification requests
+for that slot. Other slot numbers, overall usage totals and existing provider
+holds remain intact.
+
+Both settings use the existing encrypted Postgres row and the same runtime
+role. No new environment variables, schema migration, or paid services are
+required. Existing environment slots and their sessions are retained until
+edited in the dashboard. The committed maintenance flag is the default
+before the first operator change; /api/service/status returns the live state.
+
 ## v3.11.3 · email verification during the authentication incident
 
 Maintenance remains on. An unsuccessful send no longer leaves a previous

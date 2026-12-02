@@ -232,6 +232,7 @@ class ReplayQueue:
         self.visitors = {}
         self.running = None
         self.thread = None
+        self.cancelled = (0, 503, {})
         self.last_start = None
         self.pause_until = 0
         self.saved_bytes = 0
@@ -346,6 +347,22 @@ class ReplayQueue:
             self.pause_until = min(self.pause_until, max(self.admission.clock(), self.provider_pause_until))
             self.condition.notify_all()
 
+    def _finish_waiting(self, status, error):
+        while self.pending:
+            key = self.pending.popleft()
+            job = self.jobs[key]
+            job.update(state='done', finished=self.admission.clock(), status=status, error=dict(error))
+            job.pop('fetch', None)
+            for visitor in job['watchers']:
+                if self.visitors.get(visitor) == key:
+                    self.visitors.pop(visitor, None)
+
+    def cancel_pending(self, status, error):
+        with self.condition:
+            self.cancelled = (self.cancelled[0]+1, status, error)
+            self._finish_waiting(status, error)
+            self.condition.notify_all()
+
     def ticket_metadata(self, ticket, visitor):
         with self.condition:
             pair = self.tickets.get(ticket)
@@ -379,6 +396,7 @@ class ReplayQueue:
                 self.last_start = self.admission.clock()
                 job['attempts'] += 1
                 fetch = job['fetch']
+                generation = self.cancelled[0]
             retry = False
             account_retry = False
             try:
@@ -431,6 +449,9 @@ class ReplayQueue:
             finally:
                 fetch = None
             with self.condition:
+                if retry and generation != self.cancelled[0]:
+                    _, status, error = self.cancelled
+                    retry = False
                 if retry:
                     job['retrying'] = account_retry
                     job['state'] = 'queued'
@@ -452,13 +473,5 @@ class ReplayQueue:
                 self.running = None
                 self._prune()
                 self.condition.notify_all()
-                if error and error.get('code')=='SERVER_CONGESTED':
-                    # Do not hold browsers/polling workers for a five-hour pause.
-                    # Tickets terminate with the same notice, no provider calls.
-                    for pending_key in list(self.pending):
-                        pending_job=self.jobs[pending_key]
-                        pending_job.update(state='done',finished=self.admission.clock(),status=status,error=dict(error))
-                        pending_job.pop('fetch',None)
-                        for visitor in pending_job['watchers']:
-                            self.visitors.pop(visitor,None)
-                    self.pending.clear()
+                if error and error.get('code') in ('SERVER_CONGESTED', 'SERVICE_MAINTENANCE'):
+                    self._finish_waiting(status, error)
