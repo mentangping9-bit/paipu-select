@@ -44,6 +44,7 @@ try:
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
 except (OSError, subprocess.SubprocessError):
     BUILD = 'local'
+maintenance_check = {'state': 'pending'}
 gateway_probe = {'status': 'not_run', 'authenticated': False}
 HOSTS = {"game.mahjongsoul.com", "mahjongsoul.game.yo-star.com", "mahjongsoul.com", "www.mahjongsoul.com", "game.maj-soul.com", "game.maj-soul.net"}
 PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,160}$")
@@ -598,6 +599,7 @@ class Handler(SimpleHTTPRequestHandler):
                                   'url_fetch_available': package_ready(),
                                   'version': '3.11.2',
                                   'maintenance': MAINTENANCE,
+                                  'maintenance_check': maintenance_check,
                                   'game_connection_reuse': game_connections.stats(),
                                   'sdk_refresh_reuse_seconds': 300,
                                   'replay_cache_storage': 'encrypted_postgres' if replay_admission.durable else 'memory',
@@ -833,6 +835,28 @@ def probe_gateway():
     print('Gateway probe:', gateway_probe, flush=True)
 
 
+def check_maintenance_replay(run):
+    global maintenance_check
+    if not MAINTENANCE:
+        return
+    def fetch(*args):
+        global maintenance_check
+        try:
+            replay = fetch_from_mahjongsoul(*args)
+        except Exception as error:
+            _, data = public_fetch_error(error)
+            maintenance_check = {'state': 'failed', **{k:data[k] for k in
+                ('code', 'stage', 'upstream_status', 'server_code') if k in data}}
+            raise
+        maintenance_check = {'state': 'success', 'rounds': len(replay['log'])}
+        return replay
+    run(service_pool, replay_admission, extract_share_url, fetch,
+        revision='maintenance-verification-20261202-slot3', slots='3', max_wait=90,
+        url='https://mahjongsoul.game.yo-star.com/?paipu=261019-ed6ff58a-5721-4a85-bb86-b7199f7fa668_a917631742')
+    if maintenance_check['state'] == 'pending':
+        maintenance_check = {'state': 'not_attempted'}
+
+
 if __name__ == '__main__':
     cache_validation_dsn=os.getenv('PAIPU_REPLAY_CACHE_VALIDATION_DATABASE_URL','')
     if cache_validation_dsn:
@@ -862,6 +886,7 @@ if __name__ == '__main__':
     threading.Thread(target=diagnose_replay,
         args=(service_pool, replay_admission, extract_share_url, fetch_from_mahjongsoul), daemon=True).start()
     from replay_checks import run as check_selected_accounts
+    threading.Thread(target=check_maintenance_replay,args=(check_selected_accounts,),daemon=True).start()
     threading.Thread(target=check_selected_accounts,
         args=(service_pool,replay_admission,extract_share_url,fetch_from_mahjongsoul),daemon=True).start()
     from retrieval_validation import validate as validate_reuse
