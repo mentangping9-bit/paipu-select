@@ -42,5 +42,15 @@ for(const language of ['en','ja','ko']){c.PaipuI18n.setLanguage(language);D.rend
 // Rendering does not update counters, provider state, or the raw data.
 accounts[3].rate_limit_seconds=accounts[3].cooldown_seconds=1000;assert.equal(JSON.stringify(data),original);
 assert.equal(nodes.selectedAccountEmail.textContent,'private0@example.com · JP');
+D.render({...data,sdk_failures:[{stage:'sdk_refresh',slot:3,at:2,reason:'http_status',upstream_status:403},{stage:'send_code',slot:3,at:3,reason:'invalid_json'}]});
+assert.equal(nodes.sdkIncidentPanel.hidden,false);
+assert.match(text(nodes.sdkIncidentList.children[0]),/메일 발송 \/ 응답 형식 오류/);
+assert.match(text(nodes.sdkIncidentList.children[1]),/자동 로그인 \/ Yostar HTTP 403/);
+for(const [language,step] of [['ja','メール送信'],['en','Send email']]){
+ c.PaipuI18n.setLanguage(language);
+ assert.equal(c.PaipuI18n.sdkDetail({stage:'send_code',upstream_status:403}),step+' / Yostar HTTP 403');
+}
+c.PaipuI18n.setLanguage('ko');D.clear();
+assert.equal(nodes.sdkIncidentPanel.hidden,true);assert.equal(nodes.sdkIncidentList.children.length,0);
 D.render({accounts:[],daily_usage:{days:[]}});assert.equal(nodes.usageTodayTotal.textContent,'0');assert.equal(nodes.usageLastAttempt.textContent,'없음');
 console.log('PASS: dashboard totals, private folded details, recovered status, filters, period controls, unknown dates, empty data, multilingual rerenders and no network/data mutation');

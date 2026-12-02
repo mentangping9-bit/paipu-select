@@ -40,7 +40,7 @@ brand.addEventListener('pointerdown',event=>{if(event.button!==0)return;cancelHo
 for(const event of ['pointerup','pointercancel','pointerleave'])brand.addEventListener(event,cancelHold);
 brand.addEventListener('contextmenu',event=>event.preventDefault());
 function alertError(message){const el=$('errorBox');el.textContent=message;el.hidden=false;}
-function clearError(){$('errorBox').hidden=true;$('backendInfo').hidden=true;}
+function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;}
 let toastTimer=0;
 function toast(message){const el=$('toast');el.textContent=t(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500);}
 function switchTab(to){mode=to;clearError();const isUrl=to==='url';$('backendInfo').hidden=true;$('urlMode').hidden=!isUrl;$('fileMode').hidden=isUrl;$('urlTab').classList.toggle('active',isUrl);$('fileTab').classList.toggle('active',!isUrl);$('urlTab').setAttribute('aria-selected',String(isUrl));$('fileTab').setAttribute('aria-selected',String(!isUrl));}
@@ -160,6 +160,10 @@ $('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('fil
 $('resetBtn').onclick=()=>{$('inputPanel').hidden=false;$('roundPanel').hidden=true;$('resultPanel').hidden=true;clearError();$('inputPanel').scrollIntoView({behavior:'smooth'});};$('allBtn').onclick=()=>setChosen(()=>true);$('noneBtn').onclick=()=>setChosen(()=>false);$('eastBtn').onclick=()=>setChosen(r=>r.roundNo<4);$('southBtn').onclick=()=>setChosen(r=>r.roundNo>=4&&r.roundNo<8);$('generateBtn').onclick=buildOutput;$('copyBtn').onclick=copyOutput;$('downloadBtn').onclick=saveOutput;$('editBtn').onclick=()=>{$('resultPanel').hidden=true;$('roundPanel').hidden=false;};
 // Server-backed Yostar authentication; no passwords and no session token in JS storage.
 function apiError(data,status){
+ if(['SDK_RESPONSE_ERROR','SDK_PROJECT_CONFIG_ERROR','YOSTAR_AUTH_FAILED','SDK_REFRESH_REJECTED'].includes(data.code)){
+  const detail=i18n.sdkDetail(data);
+  if(detail)return i18n.error(data.error)+' ('+detail+'; PAIPU HTTP '+status+')';
+ }
  if(data.code==='SERVER_CONGESTED'){
   const message=t('안정적인 서비스 제공을 위해 새로운 패보 조회를 일시적으로 중단했습니다. 안내된 시간 이후 다시 이용해 주세요.');
   const retryAt=Number(data.retry_at)||(Date.now()/1000+Number(data.retry_after||0));
@@ -181,7 +185,7 @@ function apiError(data,status){
 async function api(path, value={}) {
   const res=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(serviceSetup?{'X-Paipu-Operator-Key':$('operatorKeyInput').value}:{})},body:JSON.stringify(value)});
   const data=await res.json().catch(()=>({}));
-  if(!res.ok)throw Error(apiError(data,res.status));
+  if(!res.ok)throw Object.assign(Error(apiError(data,res.status)),{hideCode:data.stage==='sdk_login'||data.code==='NO_PENDING_EMAIL_CODE'});
   return data;
 }
 async function refreshAuth(){
@@ -231,15 +235,19 @@ function renderAuth(data){
     if(serviceSetup){const selected=(data.shared_accounts||[]).find(a=>String(a.slot)===$('accountSlot').value);if(selected)$('regionSelect').value=selected.region||'kr';}
     $('authStatus').textContent=operatorMode&&data.shared_configured?(sharedReady?t('공용 조회 계정 연결됨'):t('공용 계정 최초 인증 필요')):authenticated?(data.game_authenticated?t('게임 로그인 및 패보 조회 확인됨'):t('이메일 인증 완료 · 게임 로그인은 조회 시 확인')):t('작혼 패보를 읽기 위한 이메일 인증');
 }
-function authError(e){alertError(i18n.error(e.message));$('authPanel').scrollIntoView({behavior:'smooth',block:'center'});}
+function hidePendingCode(){$('verifyRow').hidden=true;$('codeInput').value='';}
+function authError(e){
+ if(e.hideCode)hidePendingCode();
+ const el=$('authFeedback');el.textContent=e.message;el.hidden=false;el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
 $('sendCodeBtn').onclick=async()=>{
   const btn=$('sendCodeBtn');btn.disabled=true;
-  clearError();btn.textContent=t('발송 중…');
+  $('accountSlot').disabled=true;hidePendingCode();clearError();btn.textContent=t('발송 중…');
   try{
     await api('/api/auth/send-code',serviceSetup?{service_account:true,account_slot:Number($('accountSlot').value)}:{email:$('emailInput').value.trim(),region:$('regionSelect').value});
     $('operatorSettings').open=true;$('verifyRow').hidden=false;toast('Yostar 인증 메일을 확인해 주세요.');$('codeInput').focus();
   }catch(e){authError(e);}
-  finally{btn.disabled=false;btn.textContent=serviceSetup?t('공용 계정 인증 메일 발송'):t('인증 메일 발송');}
+  finally{$('accountSlot').disabled=false;btn.disabled=false;btn.textContent=serviceSetup?t('공용 계정 인증 메일 발송'):t('인증 메일 발송');}
 };
 let accountSnapshot=null;
 function renderAccounts(data){
@@ -254,13 +262,13 @@ async function refreshAccounts(){
  finally{button.disabled=false;button.textContent=t('조회·새로고침');}
 }
 $('accountStatusBtn').onclick=refreshAccounts;
-$('operatorKeyInput').addEventListener('input',()=>{accountSnapshot=null;globalThis.PaipuOperatorDashboard.clear();});
+$('operatorKeyInput').addEventListener('input',()=>{accountSnapshot=null;clearError();hidePendingCode();globalThis.PaipuOperatorDashboard.clear();});
 $('accountSlot').onchange=()=>{$('verifyRow').hidden=true;$('codeInput').value='';clearError();const selected=(authSnapshot?.shared_accounts||[]).find(a=>String(a.slot)===$('accountSlot').value);if(selected)$('regionSelect').value=selected.region||'kr';globalThis.PaipuOperatorDashboard.selectedAccount();};
 $('verifyBtn').onclick=async()=>{
   const btn=$('verifyBtn');btn.disabled=true;btn.textContent=t('인증 중…');clearError();
   try{
-    await api('/api/auth/verify',{code:$('codeInput').value.trim()});
-    $('codeInput').value='';await refreshAuth();if(serviceSetup)await refreshAccounts();toast('인증 성공.');
+    await api('/api/auth/verify',{code:$('codeInput').value.trim(),...(serviceSetup?{account_slot:Number($('accountSlot').value)}:{})});
+    hidePendingCode();await refreshAuth();if(serviceSetup)await refreshAccounts();toast('인증 성공.');
     if(!serviceSetup && $('paipuInput').value.trim() && validUrl($('paipuInput').value))await loadFromUrl();
   }catch(e){authError(e);}
   finally{btn.disabled=false;btn.textContent=t('로그인');}

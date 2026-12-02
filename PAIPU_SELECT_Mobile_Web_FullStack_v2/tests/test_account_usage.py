@@ -53,6 +53,26 @@ def test_counts_survive_restart_token_refresh_and_failed_account_retry(database)
     assert len(database.ciphertext)<16384
 
 
+def test_sdk_failures_keep_each_stage_separate_after_restart_without_counting_mail(database):
+    import sdk_diagnostics
+    from regional_auth import YostarResponseError
+    key, accounts = enrolled()
+    pool = AccountPool(accounts,clock=lambda:1792710000)
+    def denied(*_):
+        raise YostarResponseError('sdk_refresh','http_status',http_status=403,message='private')
+    with pytest.raises(YostarResponseError) as incident:
+        pool.fetch('replay',denied)
+    assert not getattr(incident.value,'can_retry',False)
+    mail = YostarResponseError('send_code','http_status',http_status=503)
+    pool.note_enrollment_failure(3,sdk_diagnostics.failure(mail))
+    accounts[0].enroll(session(accounts[0].email))
+    restored = AccountPool(owners(key),clock=lambda:1792710001)
+    report = restored.operator_status()
+    assert {(i['stage'],i['slot'],i['upstream_status']) for i in report['sdk_failures']} == {('sdk_refresh',1,403),('send_code',3,503)}
+    assert sum(a['usage']['total']['attempts'] for a in report['accounts']) == 1
+    assert 'sdk_failures' not in restored.flags()
+
+
 def test_kst_day_rollover_including_in_flight_attempt(database):
     key, accounts = enrolled()
     before = datetime(2026,10,23,23,59,59,tzinfo=account_usage.KST).timestamp()

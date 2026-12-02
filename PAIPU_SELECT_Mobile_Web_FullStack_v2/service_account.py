@@ -14,6 +14,7 @@ import threading
 import time
 import account_usage
 import load_scheduler
+import sdk_diagnostics
 from contextlib import contextmanager, nullcontext
 
 from postgres_vault import VaultUnavailable, VaultCorrupt, VaultBusy, MAX_CIPHERTEXT_BYTES
@@ -360,6 +361,19 @@ class AccountPool:
     def owner(self, session):
         return next((account for account in self.accounts if account.owns(session)), None)
 
+    def note_enrollment_failure(self, slot, item):
+        """The caller has already verified the operator and the configured slot."""
+        if item is None or slot is None:
+            return
+        try:
+            with self.lock, self.vault.locked() if self.vault else nullcontext():
+                saved = (self.vault.load() or {'version': 1}) if self.vault else self.memory_usage
+                sdk_diagnostics.remember(saved, item, slot, self.clock())
+                if self.vault:
+                    self.vault.save(saved)
+        except (VaultUnavailable, VaultCorrupt, VaultBusy):
+            print('Could not save Yostar failure classification.', flush=True)
+
     def eligible(self, exclude=()):
         return [(i,a) for i,a in enumerate(self.accounts)
                     if i not in exclude and a.status()['shared_ready'] and a.cooldown_until <= self.clock()
@@ -394,6 +408,7 @@ class AccountPool:
                         'probation':load_scheduler.state(saved)['accounts'][str(i+1)]['probation']} for i,a in enumerate(self.accounts) for view in [views[i]]}}
 
             return {'scheduler':schedule,'daily_usage':account_usage.daily_snapshot(saved, self.clock()),
+                    'sdk_failures':list((saved or {}).get('usage', {}).get('sdk_failures', {}).values()),
                     'usage_started_at':(saved or {}).get('usage', {}).get('started_at'),
                     'usage_timezone':'Asia/Seoul', 'usage_day':account_usage.day_at(self.clock()),
                     'usage_persistent':bool(self.vault),
@@ -465,7 +480,7 @@ class AccountPool:
                 self._save_rotation(saved)
             self.active_slot = index+1
         print('Replay account slot selected:', index+1, flush=True)
-        succeeded, failure_code = False, None
+        succeeded, failure_code, sdk_failure, safe_stage = False, None, None, 'unclassified'
         try:
             session = account.ready_session()
             if session is None:
@@ -496,6 +511,7 @@ class AccountPool:
             return result
         except Exception as exc:
             stage, code = getattr(exc, 'stage', None), getattr(exc, 'code', None)
+            sdk_failure = sdk_diagnostics.failure(exc)
             failure_code = code
             # Never log exception strings or provider payloads: both can contain
             # credentials. A numeric code and a known stage are enough to
@@ -561,6 +577,8 @@ class AccountPool:
                         if self.load_control:
                             load_scheduler.outcome(saved,index+1,self.clock(),limited=(safe_stage=='fetch_record' and failure_code==540))
                         account_usage.record(saved, index+1, 'failure', self.clock(), failure_code)
+                        if sdk_failure:
+                            sdk_diagnostics.remember(saved, sdk_failure, index+1, self.clock())
                         if self.vault:
                             # Preserve the latest rotation written by other processes.
                             self.vault.save(saved)

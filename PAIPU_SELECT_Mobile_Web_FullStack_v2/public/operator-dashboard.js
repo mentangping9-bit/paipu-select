@@ -86,6 +86,12 @@ function renderTrend(){
 }
 function render(data){
  snapshot=data;
+ const list=$('sdkIncidentList');list.replaceChildren();
+ for(const event of [...(data.sdk_failures||[])].sort((a,b)=>b.at-a.at)){
+  const detail=I.sdkDetail(event);
+  if(detail)list.append(el('li',date(event.at)+'  #'+event.slot+'  '+detail));
+ }
+ $('sdkIncidentPanel').hidden=!list.children.length;
  const total=data.accounts.reduce((s,a)=>({today:s.today+(a.usage?.today?.attempts||0),total:s.total+(a.usage?.total?.attempts||0),success:s.success+(a.usage?.today?.successes||0),failure:s.failure+(a.usage?.today?.failures||0),last:Math.max(s.last,a.usage?.last_attempt_at||0)}),{today:0,total:0,success:0,failure:0,last:0});
  $('usageTodayTotal').textContent=number(total.today);$('usageAllTotal').textContent=number(total.total);
  $('usageTodayOutcomes').textContent=t('성공 {s} · 실패 {f}',{s:number(total.success),f:number(total.failure)});
@@ -102,6 +108,6 @@ function render(data){
 }
 $('usagePeriod').onchange=()=>{if(snapshot)renderTrend();};
 $('accountFilter').onchange=()=>{if(snapshot)renderAccounts();};
-function clear(){snapshot=null;expanded=null;$('accountUsage').hidden=true;$('usageCards').replaceChildren();$('usageChart').replaceChildren();$('usageDailyTable').replaceChildren();$('selectedAccountEmail').textContent='';}
+function clear(){snapshot=null;expanded=null;$('accountUsage').hidden=true;$('usageCards').replaceChildren();$('usageChart').replaceChildren();$('usageDailyTable').replaceChildren();$('selectedAccountEmail').textContent='';$('sdkIncidentList').replaceChildren();$('sdkIncidentPanel').hidden=true;}
 globalThis.PaipuOperatorDashboard={render,selectedAccount,clear};
 })();

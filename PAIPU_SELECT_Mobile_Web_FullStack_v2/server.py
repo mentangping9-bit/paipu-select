@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import sdk_diagnostics
 from contextlib import nullcontext
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from service_account import ServiceAccount, SessionVault, SlotVault, AccountPool, AccountsCooling, MAX_ACCOUNTS
@@ -111,6 +112,7 @@ class Session:
     fresh_token_at: float = 0
     game_verified: bool = False
     operation: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    pending_code: bool = False  # Browser-only state; never persisted as a credential.
 
 sessions: dict[str, Session] = {}
 auth_attempts: dict[str, list[float]] = {}
@@ -301,17 +303,19 @@ def public_fetch_error(error: Exception) -> tuple[int, dict]:
         return 429, {'code':'UPSTREAM_REPLAY_LIMITED', 'retry_after':error.retry_after,
                      'error':'조회 계정이 쉬는 중입니다. 대기 후 다시 시도해 주세요.'}
     if type(error).__name__ == 'YostarResponseError':
-        data = {'code': 'SDK_RESPONSE_ERROR', 'stage': error.stage, 'reason': error.reason,
-                'error': 'Yostar 인증 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'}
-        if error.http_status is not None:
-            data['upstream_status'] = error.http_status
-        return 502, data
+        info = sdk_diagnostics.failure(error) or {}
+        message = 'Yostar 인증 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+        if info.get('upstream_status') == 403:
+            message = 'Yostar가 서버의 인증 요청을 거부했습니다. 계정 재인증은 보류해 주세요.'
+        elif info.get('upstream_status') == 429:
+            message = 'Yostar에서 인증 요청 횟수를 제한했습니다. 재전송은 잠시 멈춰 주세요.'
+        return 502, {'code': 'SDK_RESPONSE_ERROR', **info, 'error': message}
     if type(error).__name__ == 'YostarApiError' and error.code == 300200:
         return 503, {'code':'SDK_PROJECT_CONFIG_ERROR', 'server_code':300200,
                      'stage':getattr(error, 'stage', 'sdk'),
                      'error':'Yostar 인증 서비스의 프로젝트 설정이 올바르지 않습니다. 운영자 점검이 필요합니다.'}
     if type(error).__name__ == 'YostarApiError':
-        return 502, {'code': 'SDK_REFRESH_REJECTED', 'server_code': error.code,
+        return 502, {'code': 'SDK_REFRESH_REJECTED', **(sdk_diagnostics.failure(error, 'sdk_refresh') or {}),
                      'error': 'Yostar가 저장된 세션의 자동 인증을 거부했습니다. 인증 정보는 보존했습니다. 잠시 후 다시 시도하고, 계속 실패하면 운영자 설정에서 이메일 재인증해 주세요.'}
     if type(error).__name__ == 'GameError':
         stage, code = error.stage, error.code
@@ -596,7 +600,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.11.2',
+                                  'version': '3.11.3',
                                   'maintenance': MAINTENANCE,
                                   'game_connection_reuse': game_connections.stats(),
                                   'sdk_refresh_reuse_seconds': 300,
@@ -651,6 +655,15 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(503, MAINTENANCE_ERROR)
         s = None
         held_operation = None
+        auth_slot = None
+        def auth_reply(status, data, **kwargs):
+            # Once an authentication response becomes visible to the browser,
+            # the next action must see the committed state and an unlocked session.
+            nonlocal held_operation
+            if held_operation is not None:
+                held_operation.release()
+                held_operation = None
+            return self.json_reply(status, data, **kwargs)
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts', '/api/convert'):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
@@ -669,6 +682,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if use_service and not service_account.configured:
                     raise ValueError('공용 계정이 설정되지 않았습니다.')
                 selected_account = service_pool.registration_account(body.get('account_slot', 1)) if use_service else service_account
+                if use_service:
+                    auth_slot = body.get('account_slot', 1)
                 email = selected_account.email if use_service else str(body.get('email', '')).strip().lower()
                 region = selected_account.region if use_service else str(body.get('region', 'kr')).lower()
                 if region not in ('kr','jp','en'):
@@ -690,6 +705,10 @@ class Handler(SimpleHTTPRequestHandler):
                         raise ValueError('인증 메일 재전송은 60초 후 가능합니다.')
                     _throttle('email:' + email, 4, 3600)
                     _throttle('ip:' + self.client_address[0], 10, 3600)
+                # Once a new delivery is attempted, a previous slot's OTP must
+                # not be exchangeable through this browser if the send fails.
+                # Keep the separate resend timestamp and saved game sessions.
+                s.pending_code = False
                 _converter()
                 from regional_auth import regional_client
                 client = regional_client(region, s.device_id if s.region == region else '')
@@ -697,10 +716,11 @@ class Handler(SimpleHTTPRequestHandler):
                 device = client.device_id
                 with lock:
                     s.email, s.device_id, s.region, s.code_sent = email, device, region, time.monotonic()
+                    s.pending_code = True
                     s.uid, s.token = "", ""
                     s.fresh_token_at = 0
                     s.game_verified = False
-                return self.json_reply(200, {'ok': True, 'message': 'Yostar 인증 메일을 보냈습니다.'}, sid=sid)
+                return auth_reply(200, {'ok': True, 'message': 'Yostar 인증 메일을 보냈습니다.'}, sid=sid)
 
             sid, s = self._get_session()
             if action == '/api/convert':
@@ -738,6 +758,14 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError('인증 처리가 진행 중입니다. 잠시 후 다시 시도해 주세요.')
                 held_operation = s.operation
                 code = str(body.get('code', '')).strip()
+                if not s.pending_code:
+                    return auth_reply(409, {'code':'NO_PENDING_EMAIL_CODE',
+                        'error':'인증 메일 발송이 확인된 계정이 없습니다.'})
+                if 'account_slot' in body:
+                    target = service_pool.registration_account(body['account_slot'])
+                    if (target.email, target.region) != (s.email, s.region):
+                        return auth_reply(409, {'code':'NO_PENDING_EMAIL_CODE',
+                            'error':'선택한 계정의 인증 메일 발송 기록이 없습니다.'})
                 if not re.fullmatch(r'[0-9]{4,10}', code) or not s.email or not s.device_id:
                     raise ValueError('이메일 인증코드를 입력해 주세요.')
                 # One account's OTP mistakes must not consume the allowance
@@ -747,16 +775,19 @@ class Handler(SimpleHTTPRequestHandler):
                 from regional_auth import regional_client
                 client = regional_client(s.region, s.device_id)
                 selected_account = next((a for a in service_pool.accounts if a.email == s.email and a.region == s.region), service_account)
+                if selected_account.configured and (s.email, s.region) == (selected_account.email, selected_account.region):
+                    auth_slot = service_pool.accounts.index(selected_account) + 1
                 with selected_account.registration(s) as shared_registration:
                     verified = asyncio.run(asyncio.wait_for(client.exchange_email_code(s.email, code), timeout=50))
                     with lock:
+                        s.pending_code = False
                         s.uid, s.token, s.device_id = verified.uid, verified.token, verified.device_id
                         s.fresh_token_at = time.monotonic()
                         s.game_verified = False
                     enrolled = selected_account.enroll(s, registered=True) if shared_registration else False
                 if enrolled and service_pool.eligible():
                     replay_queue.account_available()
-                return self.json_reply(200, {'ok': True, 'authenticated': True,
+                return auth_reply(200, {'ok': True, 'authenticated': True,
                                              'shared_enrolled': enrolled}, sid=sid)
             if action == '/api/auth/logout':
                 with lock:
@@ -765,7 +796,7 @@ class Handler(SimpleHTTPRequestHandler):
         except (VaultBusy, VaultUnavailable, VaultCorrupt) as exc:
             if not isinstance(exc, VaultBusy):
                 service_account.storage_error = True
-            return self.json_reply(503, {'code': 'ACCOUNT_STORAGE_UNAVAILABLE', 'error': str(exc)})
+            return auth_reply(503, {'code': 'ACCOUNT_STORAGE_UNAVAILABLE', 'error': str(exc)})
         except ReplayLimited as exc:
             status,data=public_fetch_error(exc)
             return self.json_reply(status,data,
@@ -774,11 +805,11 @@ class Handler(SimpleHTTPRequestHandler):
             status, data = public_fetch_error(exc)
             return self.json_reply(status, data, headers={'Retry-After':exc.retry_after})
         except RateLimited:
-            return self.json_reply(429, {'code': 'RATE_LIMITED', 'error': '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.'})
+            return auth_reply(429, {'code': 'RATE_LIMITED', 'error': '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.'})
         except ValueError as exc:
-            return self.json_reply(400, {'error': str(exc)})
+            return auth_reply(400, {'error': str(exc)})
         except asyncio.TimeoutError:
-            return self.json_reply(504, {'error': '작혼 서버 응답 시간 초과입니다. 잠시 후 다시 시도해 주세요.'})
+            return auth_reply(504, {'error': '작혼 서버 응답 시간 초과입니다. 잠시 후 다시 시도해 주세요.'})
         except Exception as exc:
             # Return safe, actionable classifications, never auth tokens, stack or OTP.
             typ = type(exc).__name__
@@ -786,17 +817,22 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json_reply(401, {'error': '저장된 인증 세션을 사용할 수 없습니다. 이메일 인증을 다시 진행해 주세요.', 'needs_auth': True})
             if typ in ('GameError', 'YostarApiError', 'YostarResponseError', 'RemoteReplayError', 'ReplayNotFoundError',
                        'AuthenticationRequired', 'VerificationCodeRequired'):
+                if auth_slot is not None:
+                    failure = sdk_diagnostics.failure(exc, 'send_code' if action == '/api/auth/send-code' else None)
+                    service_pool.note_enrollment_failure(auth_slot, failure)
+                if held_operation is not None and getattr(exc, 'stage', None) == 'sdk_login':
+                    s.pending_code = False  # The earlier code exchange already succeeded.
                 if typ == 'YostarResponseError':
                     status, data = public_fetch_error(exc)
-                    print('Yostar response failure:', data['stage'], data['reason'], data.get('upstream_status', 0), flush=True)
-                    return self.json_reply(status, data)
+                    print('Yostar response failure:', data.get('stage','sdk'), data.get('reason','unknown'), data.get('upstream_status', 0), flush=True)
+                    return auth_reply(status, data)
                 if action.startswith('/api/auth') and typ == 'YostarApiError' and getattr(exc, 'code', 0) == 300200:
                     status, data = public_fetch_error(exc)
-                    return self.json_reply(status, data)
+                    return auth_reply(status, data)
                 if action.startswith('/api/auth'):
-                    return self.json_reply(502, {'code': 'YOSTAR_AUTH_FAILED',
-                                                 'error': 'Yostar 이메일 인증에 실패했습니다. 인증코드와 계정 지역을 확인해 주세요.',
-                                                 'server_code': getattr(exc, 'code', 0)})
+                    info = sdk_diagnostics.failure(exc, 'send_code' if action == '/api/auth/send-code' else None) or {}
+                    return auth_reply(502, {'code': 'YOSTAR_AUTH_FAILED', **info,
+                                          'error': 'Yostar가 인증 요청을 접수하지 않았습니다.'})
                 status, data = public_fetch_error(exc)
                 print('Replay fetch failed:', typ, data['code'])
                 return self.json_reply(status, data)

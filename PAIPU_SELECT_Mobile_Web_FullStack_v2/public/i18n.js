@@ -178,6 +178,21 @@ const messages = {
   "조회 계정 {n}에서 패보를 가져와 변환하고 있습니다.": {"ko": "조회 계정 {n}에서 패보를 가져와 변환하고 있습니다.", "en": "Fetching and converting with replay account {n}.", "ja": "取得用アカウント{n}で牌譜を取得・変換しています。"},
   "Yostar 인증 서비스의 프로젝트 설정이 올바르지 않습니다. 운영자 점검이 필요합니다.": {"ko": "Yostar 인증 서비스의 프로젝트 설정이 올바르지 않습니다. 운영자 점검이 필요합니다.", "en": "The server’s Yostar project configuration is invalid. The operator needs to fix it.", "ja": "サーバーのYostarプロジェクト設定が正しくありません。運営者による修正が必要です。"},
   "Yostar 인증 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.": {"ko": "Yostar 인증 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.", "en": "The Yostar authentication service returned an unexpected response. Try again later.", "ja": "Yostar認証サービスの応答を確認できませんでした。しばらくしてから再度お試しください。"},
+  "Yostar가 서버의 인증 요청을 거부했습니다. 계정 재인증은 보류해 주세요.": {"ko":"Yostar가 서버의 인증 요청을 거부했습니다. 계정 재인증은 보류해 주세요.","en":"Yostar denied the server's request. Hold off on re-verifying accounts.","ja":"Yostarがサーバーからの認証要求を拒否しました。アカウントの再認証はお待ちください。"},
+  "Yostar에서 인증 요청 횟수를 제한했습니다. 재전송은 잠시 멈춰 주세요.": {"ko":"Yostar에서 인증 요청 횟수를 제한했습니다. 재전송은 잠시 멈춰 주세요.","en":"Yostar is limiting authentication requests. Please pause resends.","ja":"Yostarの認証リクエスト制限に達しました。しばらく再送をお控えください。"},
+  "Yostar가 인증 요청을 접수하지 않았습니다.": {"ko":"Yostar가 인증 요청을 접수하지 않았습니다.","en":"Yostar did not accept the authentication request.","ja":"Yostarが認証要求を受け付けませんでした。"},
+  "인증 메일 발송이 확인된 계정이 없습니다.": {"ko":"인증 메일 발송이 확인된 계정이 없습니다.","en":"No verification email request has been accepted for this session.","ja":"このセッションで認証メールの送信は確認できていません。"},
+  "선택한 계정의 인증 메일 발송 기록이 없습니다.": {"ko":"선택한 계정의 인증 메일 발송 기록이 없습니다.","en":"No email request is pending for the selected account.","ja":"選択したアカウントには確認待ちの認証メールがありません。"},
+  "최근 Yostar 인증 오류": {"ko":"최근 Yostar 인증 오류","en":"Recent Yostar authentication errors","ja":"最近のYostar認証エラー"},
+  "메일 발송": {"ko":"메일 발송","en":"Send email","ja":"メール送信"},
+  "코드 확인": {"ko":"코드 확인","en":"Verify code","ja":"コード確認"},
+  "세션 발급": {"ko":"세션 발급","en":"Issue session","ja":"セッション発行"},
+  "자동 로그인": {"ko":"자동 로그인","en":"Automatic sign-in","ja":"自動ログイン"},
+  "응답 형식 오류": {"ko":"응답 형식 오류","en":"Unreadable response","ja":"応答形式エラー"},
+  "응답 크기 초과": {"ko":"응답 크기 초과","en":"Response too large","ja":"応答サイズ超過"},
+  "세션 정보 누락": {"ko":"세션 정보 누락","en":"Missing session data","ja":"セッション情報なし"},
+  "응답 시간 초과": {"ko":"응답 시간 초과","en":"Response timed out","ja":"応答タイムアウト"},
+  "인증 서버 연결 실패": {"ko":"인증 서버 연결 실패","en":"Connection to the authentication server failed","ja":"認証サーバーへの接続失敗"},
   "패보 셀렉터 · 작혼 → NAGA": {
     "ko": "패보 셀렉터 · 작혼 → NAGA",
     "en": "PAIPU SELECT · Mahjong Soul → NAGA",
@@ -928,7 +943,17 @@ const roundName=(no,honba=0)=>{
  const base=language==='en'?`${winds[Math.floor(no/4)]} ${no%4+1}`:`${winds[Math.floor(no/4)]}${no%4+1}${language==='ja'?'局':'국'}`;
  return base+(honba?language==='en'?` · ${honba} honba`:language==='ja'?` ${honba}本場`:` ${honba}본장`:'');
 };
-globalThis.PaipuI18n=Object.freeze({t:translate,error,roundName,setLanguage,get language(){return language;},messages});
+function sdkDetail(data){
+ const steps={send_code:'메일 발송',exchange_code:'코드 확인',sdk_login:'세션 발급',sdk_refresh:'자동 로그인'};
+ if(!Object.hasOwn(steps,data.stage))return '';
+ const reasons={invalid_json:'응답 형식 오류',response_too_large:'응답 크기 초과',missing_session:'세션 정보 누락',timeout:'응답 시간 초과',network_error:'인증 서버 연결 실패'};
+ let reason='';
+ if(Number.isInteger(data.upstream_status)&&data.upstream_status>=100&&data.upstream_status<=599)reason='Yostar HTTP '+data.upstream_status;
+ else if(Number.isInteger(data.server_code))reason='Yostar '+data.server_code;
+ else if(Object.hasOwn(reasons,data.reason))reason=translate(reasons[data.reason]);
+ return [translate(steps[data.stage]),reason].filter(Boolean).join(' / ');
+}
+globalThis.PaipuI18n=Object.freeze({t:translate,error,roundName,sdkDetail,setLanguage,get language(){return language;},messages});
 document.getElementById('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 apply();
 })();

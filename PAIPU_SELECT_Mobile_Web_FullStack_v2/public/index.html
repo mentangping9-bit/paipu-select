@@ -73,6 +73,7 @@
           <details class="operator-data"><summary>집계 기준</summary><p id="usageInfo" class="hint"></p></details>
         </section>
         <details id="operatorSettings" class="operator-settings"><summary>계정 관리 및 상세 설정</summary>
+          <details id="sdkIncidentPanel" hidden><summary>최근 Yostar 인증 오류</summary><ul id="sdkIncidentList"></ul></details>
           <div id="accountSlotField" hidden><label class="field-label" for="accountSlot">등록할 조회 계정</label><select id="accountSlot"><option value="1">1</option></select><p id="selectedAccountEmail" class="hint"></p></div>
           <label class="field-label" for="regionSelect">내 Yostar 계정의 인증 지역</label><select id="regionSelect"><option value="kr">한국 (KR) · 한섭</option><option value="jp">일본 (JP) · 일섭</option><option value="en">글로벌 영어 (US/EN)</option></select>
           <div id="authLoggedOut"><div id="personalEmailFields"><label for="emailInput" class="field-label">Yostar 로그인 이메일</label><div class="auth-fields"><input id="emailInput" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com"></div></div>
@@ -81,6 +82,7 @@
           </div>
           <div id="authLoggedIn" hidden><span id="signedInEmail"></span><button id="logoutBtn" type="button" class="linkbtn">로그아웃</button></div><p class="small auth-info" id="authInfo"></p>
         </details>
+        <div id="authFeedback" class="error" role="alert" hidden></div>
       </section>
 
       <div id="queuePanel" class="notice" role="status" aria-live="polite" hidden><strong id="queueTitle"></strong><p id="queueOverview" class="queue-overview"></p><p id="queueDetail"></p></div>

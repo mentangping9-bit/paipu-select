@@ -6,6 +6,7 @@ It never logs or returns Yostar credentials. Network login requires live validat
 from __future__ import annotations
 import hashlib
 import json
+import re
 
 import aiohttp
 from paipu_vendor.mahjong_url_parser.models import RemoteReplayError
@@ -34,10 +35,23 @@ async def read_sdk_json(response, stage):
         raw.extend(chunk)
     try:
         payload = json.loads(raw)
-        code = int(payload.get('Code', 0))
-    except (ValueError, AttributeError, TypeError, OverflowError):
+        code = payload['Code']
+        if isinstance(code, str) and re.fullmatch(r'-?[0-9]{1,10}', code):
+            code = int(code)
+        if type(code) is not int or abs(code) > 2147483647:
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
         raise YostarResponseError(stage, 'invalid_json', message='Yostar 응답 형식 오류입니다.') from None
     return payload, code
+
+
+def session_field(data, key, stage):
+    value = data.get(key) if isinstance(data, dict) else None
+    if key == 'ID' and type(value) is int and value > 0:
+        return str(value)
+    if isinstance(value, str) and value.strip():
+        return value
+    raise YostarResponseError(stage, 'missing_session', message='Yostar 응답에 세션 정보가 없습니다.')
 
 REGIONS = {
     # KR/EN retain their established issuers. JP uses JP-MJ from the game
@@ -79,10 +93,15 @@ def regional_client(region: str, device_id: str = ""):
             headers = {'Authorization': compact({'Head': head, 'Sign': signature}),
                        'Content-Type': 'application/json', 'Accept': 'application/json'}
             stage = SDK_STAGES.get(endpoint, 'sdk')
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True) as http:
-                async with http.post(f'{self.base_url}/{endpoint}', data=encoded.encode(), headers=headers,
-                                     allow_redirects=False) as response:
-                    payload, code = await read_sdk_json(response, stage)
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True) as http:
+                    async with http.post(f'{self.base_url}/{endpoint}', data=encoded.encode(), headers=headers,
+                                         allow_redirects=False) as response:
+                        payload, code = await read_sdk_json(response, stage)
+            except TimeoutError:
+                raise YostarResponseError(stage, 'timeout') from None
+            except aiohttp.ClientError:
+                raise YostarResponseError(stage, 'network_error') from None
             if code != 200:
                 # Provider messages can echo submitted values. Keep only a code.
                 error = YostarApiError(code, 'Authentication rejected')
@@ -97,15 +116,15 @@ def regional_client(region: str, device_id: str = ""):
             auth = await self._post("yostar/get-auth", {
                 "Account": email.strip(), "Code": code.strip()
             })
-            otp_token = str(auth["Data"]["Token"])
+            otp_token = session_field(auth.get('Data'), 'Token', 'exchange_code')
             login = await self._post("user/login", {
                 "Type": "yostar", "OpenID": email.strip(),
                 "Token": otp_token, "Secret": "", "CheckAccountPlus": 0,
             })
-            info = login["Data"]["UserInfo"]
-            if not info.get("ID") or not info.get("Token"):
-                raise RuntimeError("Yostar session missing")
-            return YostarSession(uid=str(info["ID"]), token=str(info["Token"]),
+            data = login.get('Data')
+            info = data.get('UserInfo') if isinstance(data, dict) else None
+            return YostarSession(uid=session_field(info, 'ID', 'sdk_login'),
+                                 token=session_field(info, 'Token', 'sdk_login'),
                                  device_id=self.device_id)
 
         async def refresh(self, uid, token):
@@ -114,13 +133,9 @@ def regional_client(region: str, device_id: str = ""):
             # provider error-code semantics we must preserve the saved token.
             # HTTP/network/API failures are reported without deleting it.
             result = await self._post('user/quick-login', {}, uid=uid, token=token)
-            try:
-                refreshed = result['Data']['UserInfo']['Token']
-                if not isinstance(refreshed, str) or not refreshed:
-                    raise ValueError()
-            except (KeyError, TypeError, ValueError):
-                raise YostarResponseError('sdk_refresh', 'missing_session',
-                    message='Yostar 자동 인증 응답에 세션 정보가 없습니다.') from None
+            data = result.get('Data')
+            info = data.get('UserInfo') if isinstance(data, dict) else None
+            refreshed = session_field(info, 'Token', 'sdk_refresh')
             return YostarSession(uid=uid, token=refreshed, device_id=self.device_id)
 
     return RegionClient()

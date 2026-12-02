@@ -144,3 +144,29 @@ def test_project_not_found_is_server_configuration_error_not_invalid_otp():
 def test_jp_gateway_matches_official_entrance_tail():
     routes=[{"id":"jp-1","domain":"jpgs.mahjongsoul.com:443","ssl":True}]
     assert select_gateway_routes(routes,"jpgs.mahjongsoul.com")==[("wss://jpgs.mahjongsoul.com/gateway","jp-1")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('payload,stage', [({'Data':{'Token':None}},'exchange_code'),
+    ({'Data':{'Token':{'secret':'not a token'}}},'exchange_code'),
+    ({'Data':{'UserInfo':{'ID':123,'Token':0}}},'sdk_login')])
+async def test_unusable_sdk_fields_do_not_trigger_the_next_login_or_save_a_session(payload,stage):
+    from regional_auth import YostarResponseError
+    client = regional_client('jp','test-device')
+    client._post = AsyncMock(side_effect=([{'Data':{'Token':'exchanged'}}] if stage=='sdk_login' else [])+[payload])
+    with pytest.raises(YostarResponseError) as error:
+        await client.exchange_email_code('test@example.com','123456')
+    assert (error.value.stage, error.value.reason) == (stage,'missing_session')
+    assert client._post.await_count == (2 if stage == 'sdk_login' else 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('wire_code', ['{}','{"Code":200.5}','{"Code":true}','{"Code":"200 OK"}'])
+async def test_invalid_provider_acknowledgment_is_not_success(wire_code):
+    from regional_auth import read_sdk_json,YostarResponseError
+    async def chunks(_):
+        yield wire_code.encode()
+    response=SimpleNamespace(status=200,content=SimpleNamespace(iter_chunked=chunks))
+    with pytest.raises(YostarResponseError) as error:
+        await read_sdk_json(response,'send_code')
+    assert (error.value.stage, error.value.reason) == ('send_code','invalid_json')

@@ -1,5 +1,21 @@
 # PAIPU SELECT application
 
+## v3.11.3 · email verification during the authentication incident
+
+Maintenance remains on. An unsuccessful send no longer leaves a previous
+account's code available for exchange, and a verified code is consumed.
+The operator sees the failed step and the provider's HTTP status if one was
+received. Enrollment and replay failures keep one sanitized entry per SDK
+step in the existing private vault. This history begins with this release;
+there is no backfill, background login, email probe or change to replay limits.
+
+The observed production denial was HTTP 403 during saved-session refresh.
+The older email error alone does not identify its upstream status. Check the
+original application log and confirm the supported integration with the publisher.
+Before lifting maintenance, verify an uncached
+shared replay from production using a provider-permitted session, including
+reuse after the fresh-session window, and check the generated per-hand output.
+
 ## v3.11.1 · Yostar response handling and official resource CDN failover
 
 Quick-login responses are read to EOF within the existing byte limit. Transport
