@@ -50,7 +50,7 @@
   const {name,rule,title}=hands[0]||{};
   const names=JSON.stringify(name);
   const log=hands.map(part=>{
-   if(JSON.stringify(part?.name)!==names||!Array.isArray(part?.log)||part.log.length!==1)throw Error(invalidReport);
+   if(JSON.stringify(part?.name)!==names||JSON.stringify(part?.rule)!==JSON.stringify(rule)||!Array.isArray(part?.log)||part.log.length!==1)throw Error(invalidReport);
    return part.log[0];
   });
   return verifyRecord({title,name,rule,log});
@@ -61,6 +61,14 @@
   const links=value.split(/\s+(?=https?:\/\/tenhou\.net\/[56]\/[^\s#]*#json=)/iu);
   if(links.length>120)throw Error(tooBig);
   return links.map(link=>verifyRecord(globalThis.NagaParser.parseUrlJSON(link)));
+ }
+ function localRecord(value){
+  if(value.length>maxBytes)throw Error(tooBig);
+  const editor=editorList(value);
+  if(editor)return editor;
+  if(value[0]!=='{')return null;
+  let obj;try{obj=JSON.parse(value);}catch{throw Error(invalidReport);}
+  return obj&&'split_logs' in obj?parseReport(value):verifyRecord(obj);
  }
  async function boundedText(stream,limit){
   if(!stream)throw Error(invalidReport);
@@ -100,6 +108,7 @@
   const data=await response.json().catch(()=>({}));
   if(!response.ok){
    const err=Error(data.error||'모탈 서버에서 결과를 받지 못했습니다.');
+   if(typeof data.code==='string')err.code=data.code;
    if(Number.isInteger(data.upstream_status))err.upstream=data.upstream_status;
    if(Number.isSafeInteger(data.retry_after)&&data.retry_after>0)err.retryAfter=data.retry_after;
    throw err;
@@ -111,11 +120,12 @@
  function onPaste(input,load){
   let timer;
   const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>{
-   try{reportUrl(input.value);}catch{return;}
+   const value=input.value.trim();
+   if(!editorPattern.test(value)&&value[0]!=='{'){try{reportUrl(value);}catch{return;}}
    load();
   },0);};
   input.addEventListener('paste',schedule);
   input.addEventListener('input',e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')schedule();});
  }
- globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,unpackRecord,transferPrefix,maxBytes,onPaste});
+ globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,localRecord,unpackRecord,transferPrefix,maxBytes,onPaste});
 })();

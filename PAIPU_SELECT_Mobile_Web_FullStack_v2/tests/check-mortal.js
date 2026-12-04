@@ -23,6 +23,10 @@ async function check(){
  const urls=[1,8].map(i=>"https://tenhou.net/5/#json="+encodeURIComponent(JSON.stringify({...original,log:[original.log[i]]})));
  for(const sep of ["\n","\r\n"," "])assert.deepEqual(p.editorList(urls.join(sep)).map(x=>x.log[0]),[original.log[1],original.log[8]]);
  assert.equal(p.editorList(viewer),null);
+ assert.deepEqual(p.localRecord(source),original);
+ assert.deepEqual(p.localRecord(JSON.stringify(original)),original);
+ assert.deepEqual(p.localRecord(urls.join(" ")).map(x=>x.log[0]),[original.log[1],original.log[8]]);
+ assert.equal(p.localRecord(viewer),null);
  for(const [type,bytes] of [["g",gzipSync(JSON.stringify(original))],["u",Buffer.from(JSON.stringify(original))]]){
   assert.deepEqual(await p.unpackRecord("#mortal="+type+"."+bytes.toString("base64url")),original);
  }
@@ -38,6 +42,22 @@ async function check(){
  input.dispatchEvent(new Event("paste"));input.value=viewer;const event=new Event("input");event.inputType="insertFromPaste";input.dispatchEvent(event);
  await new Promise(resolve=>setTimeout(resolve,8));assert.equal(imports,1);
  input.value="invalid";input.dispatchEvent(event);await new Promise(resolve=>setTimeout(resolve,8));assert.equal(imports,1);
+ input.value=urls.join(" ");input.dispatchEvent(event);await new Promise(resolve=>setTimeout(resolve,8));assert.equal(imports,2);
+ // Exercise the maintenance form, including the real receiver's #json format.
+ const {runInNewContext}=require("node:vm"),home=require("node:fs").readFileSync(require.resolve("../public/mortal-home.js"),"utf8");
+ function homeForm(value,permission){
+  const form=new EventTarget(),input=new EventTarget(),error={hidden:true},loc={};
+  input.value=value;
+  runInNewContext(home,{document:{getElementById:k=>({mortalHomeForm:form,mortalHomeInput:input,mortalHomeError:error})[k],documentElement:{dataset:{mortalRemote:permission}}},
+   window:new EventTarget(),location:{assign:u=>loc.url=u},PaipuMortal:p,PaipuI18n:{error:s=>s},URL,encodeURIComponent});
+  form.dispatchEvent(new Event("submit",{cancelable:true}));return {loc,error};
+ }
+ const closed=homeForm(viewer,"paused");assert.equal(closed.loc.url,undefined);assert.equal(closed.error.hidden,false);
+ assert.match(homeForm(viewer,"ready").loc.url,/#report=a1234567890bcdef.json$/);
+ const localURL=new URL(homeForm(urls.join(" "),"paused").loc.url,"https://paipu-select.onrender.com/");
+ assert.equal(localURL.search,"?source=mortal");
+ const localHands=parser.parseText(decodeURIComponent(localURL.hash.slice(6)));
+ assert.deepEqual(localHands.map(h=>[h.roundNo,h.honba]),[1,8].map(i=>original.log[i][0].slice(0,2)));
  console.log("PASS: paste submits once, only PAIPU receives the report filename, scores and selections round-trip, previous transfer links still open");
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});

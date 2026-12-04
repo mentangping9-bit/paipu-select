@@ -67,7 +67,7 @@ replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else
                                    global_per_minute=PER_MINUTE,min_interval=MIN_INTERVAL)
 game_runtime = GameRuntime()
 game_connections = GameConnections()
-mortal_importer = MortalImporter()
+mortal_importer = MortalImporter(enabled=os.getenv('PAIPU_MORTAL_IMPORT_APPROVED') == '1')
 operator_replay_lock = threading.Lock()
 operator_limit_lock = threading.Lock()
 
@@ -639,6 +639,8 @@ class Handler(SimpleHTTPRequestHandler):
         mortal = params.get('source') == ['mortal']
         page = 'maintenance.html' if not (setup or mortal) and maintenance_enabled() else 'index.html'
         html = (PUBLIC / page).read_text(encoding='utf-8')
+        if mortal_importer.available():
+            html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js', 'converter.js', 'mortal-import.js', 'mortal-home.js', 'link-utils.js', 'i18n.js', 'styles.css'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
         raw = html.encode('utf-8')
@@ -689,7 +691,8 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.15.0',
+                                  'version': '3.15.1',
+                                  'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
                                   # Use /api/service/status for the authoritative mode.
                                   'maintenance': service_mode.enabled if service_mode else MAINTENANCE,

@@ -142,15 +142,15 @@ async function loadFromMortal(){
  activeMortal=value;mortalBusy=true;updateMortalButton();
  try{
   if(value.length>mortal.maxBytes)throw Error('모탈 결과 파일이 너무 큽니다.');
-  if(value[0]==='{'){importData(mortal.parseReport(value),'모탈 분석 패보');return;}
-  const editor=mortal.editorList(value);
-  if(editor){importData(editor,'천봉 URL 패보');return;}
+  const local=mortal.localRecord(value);
+  if(local){importData(local,value[0]==='{'?'모탈 분석 패보':'천봉 URL 패보');return;}
   const source=mortal.reportUrl(value);
   if(backend.origin)await backend.ready();
   const record=await mortal.readReport(source,backend.request);
   if($('mortalInput').value.trim()===value && mode==='mortal')importData(record,'모탈 분석 패보');
  }catch(e){
   if($('mortalInput').value.trim()===value && mode==='mortal'){
+   if(e.code==='MORTAL_ACCESS_DENIED'||e.code==='MORTAL_IMPORT_PAUSED')document.documentElement.dataset.mortalRemote='paused';
    let message=i18n.error(e.message||'모탈 서버에서 결과를 받지 못했습니다.');
    if(e.upstream)message+=' (Mortal HTTP '+e.upstream+')';
    if(e.retryAfter)message+=' '+t('{time} 후 다시 시도할 수 있습니다.',{time:t('{n}초',{n:e.retryAfter})});
@@ -238,7 +238,7 @@ mortal.onPaste($('paipuInput'),()=>{if(mode==='url')loadFromUrl();});
 if(mortalOnly){
  $('urlTab').hidden=true;
  showMaintenance(true);
- switchTab('mortal');
+ switchTab(pageParameters.get('input')==='file'?'file':'mortal');
 }
 $('resetBtn').onclick=()=>{$('inputPanel').hidden=false;$('roundPanel').hidden=true;$('resultPanel').hidden=true;clearError();$('inputPanel').scrollIntoView({behavior:'smooth'});};$('allBtn').onclick=()=>setChosen(()=>true);$('noneBtn').onclick=()=>setChosen(()=>false);$('eastBtn').onclick=()=>setChosen(r=>r.roundNo<4);$('southBtn').onclick=()=>setChosen(r=>r.roundNo>=4&&r.roundNo<8);$('generateBtn').onclick=buildOutput;$('copyBtn').onclick=copyOutput;$('downloadBtn').onclick=saveOutput;$('editBtn').onclick=()=>{$('resultPanel').hidden=true;$('roundPanel').hidden=false;};
 // Server-backed Yostar authentication; no passwords and no session token in JS storage.
@@ -562,6 +562,7 @@ $('logoutBtn').onclick=async()=>{
 async function detectKoreanProvider(){
   try{
     const data=await backend.ready();
+    document.documentElement.dataset.mortalRemote=data.mortal_link_import_available===true?'ready':'paused';
     $('buildVersion').textContent=` · ${data.version||''} · ${(data.build_commit||'local').slice(0,7)}`;
     if(mortalOnly)return;
     koreanServerReady=data.kr_fetch_available===true;
@@ -597,5 +598,5 @@ if(mortalOnly&&/^#report=[a-f0-9]{16}\.(?:json|html)$/.test(location.hash)){
  const fragment=location.hash;
  history.replaceState(history.state,'',location.pathname+location.search);
  mortal.unpackRecord(fragment).then(record=>importData(record,'모탈 분석 패보')).catch(()=>alertError(t('모탈 결과를 가져오지 못했습니다. 원본 JSON을 이용해 주세요.')));
-}else if(location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
+}else if(location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);if(mortalOnly)history.replaceState(history.state,'',location.pathname+location.search);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
 })();

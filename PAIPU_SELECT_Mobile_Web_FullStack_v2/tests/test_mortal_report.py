@@ -56,6 +56,14 @@ class MortalReports(unittest.TestCase):
         self.assertEqual(err.exception.code,'MORTAL_REPORT_TOO_LARGE')
         with self.assertRaises(m.MortalImportError):
             read(Response(200,b'<html>not a record</html>'))
+    def test_disabled_survives_a_new_instance_without_a_provider_request(self):
+        async def never(_): raise AssertionError('disabled importer contacted publisher')
+        for _ in range(2):
+            service=m.MortalImporter(never,enabled=False)
+            self.assertFalse(service.available())
+            with self.assertRaises(m.MortalImportError) as err: service.load(FILE)
+            self.assertEqual(err.exception.code,'MORTAL_IMPORT_PAUSED')
+
     def test_rejections_preserved_and_do_not_retarget(self):
         for status,code in [(301,'MORTAL_UPSTREAM_ERROR'),(403,'MORTAL_ACCESS_DENIED'),(404,'MORTAL_REPORT_NOT_FOUND'),(410,'MORTAL_REPORT_NOT_FOUND'),(429,'MORTAL_RATE_LIMIT'),(503,'MORTAL_UPSTREAM_ERROR')]:
             with self.subTest(status=status), self.assertRaises(m.MortalImportError) as e:

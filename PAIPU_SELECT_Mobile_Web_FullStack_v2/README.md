@@ -1,18 +1,33 @@
 # PAIPU SELECT application
 
-## v3.15.0 · Paste a Mortal result link
+## Published reports and local replay links
 
-Pasting a completed KillerDucky result URL or a Classic report URL starts
-an import. The browser sends only its validated report filename to PAIPU.
-The server makes one GET to the original public report, validates its
-four-player Tenhou hands and returns the replay. No game lookup, Mortal
-analysis submission, third-party proxy, or NAGA order is made.
+In production, a native paste of a valid KillerDucky link reached PAIPU, but
+the report host returned a Cloudflare challenge (HTTP 403). Direct Mortal
+lookups are disabled by default, including after a restart. There is no retry
+loop and no analysis is submitted. A public report URL contains an ID; PAIPU
+cannot derive the tiles or scores from that ID.
 
-Identical concurrent requests share one read; completed records are
-cached for ten minutes in memory. Access denials stop uncached imports
-on the instance and a rate limit honors the provider’s Retry-After. The
-maintenance page exposes the same input without enabling Mahjong Soul
-lookups. Saved desktop bookmarks, original JSON and Tenhou URLs still work.
+The home page accepts self-contained Tenhou URLs, singly or in a list. They
+open the hand picker locally on paste, including when a mobile clipboard has
+replaced newlines with spaces. Replay payloads are never sent to either server.
+Classic Tenhou JSON, Mortal result JSON, and previously saved desktop transfers
+are also accepted. No bookmark is necessary for these formats.
+
+If the report publisher grants this service access, set
+`PAIPU_MORTAL_IMPORT_APPROVED=1` in the backend deployment. This setting
+does not grant access at Mortal. The reader is limited to a public report file
+on the original host, omits credentials, follows no redirects, coalesces
+identical requests, caches valid replies for ten minutes and honors
+`Retry-After`. A fresh refusal stops outbound reads on that instance.
+`/api/health` returns `mortal_link_import_available` without making a request
+to the publisher. Leave the setting unset until access is agreed.
+
+A cooperating viewer can also send its *already loaded* Tenhou replay with
+`https://paipu-select.onrender.com/?source=mortal#json=` followed by
+`encodeURIComponent(JSON.stringify(tenhouReplay))`; the payload stays in the
+browser. This does not need any server-to-server access or additional report
+download. It requires the publishing viewer to offer that link.
 
 ## v3.12.2 · operator lookup limits
 

@@ -191,13 +191,18 @@ async def download_report(filename):
 
 class MortalImporter:
     """Reuse identical reads and honor upstream refusals; no polling or retries."""
-    def __init__(self, download=download_report, clock=time.monotonic):
+    def __init__(self, download=download_report, clock=time.monotonic, *, enabled=True):
+        self.enabled = enabled
         self.download, self.clock = download, clock
         self.lock = threading.Lock()
         self.cache = OrderedDict()
         self.active = None
         self.next_request = 0
         self.pause = None
+
+    def available(self):
+        with self.lock:
+            return self.enabled and not (self.pause and self.pause[0] is None)
 
     def load(self, filename):
         if not isinstance(filename, str) or not NAME.fullmatch(filename):
@@ -209,6 +214,8 @@ class MortalImporter:
                     del self.cache[key]
             if filename in self.cache:
                 return self.cache[filename][1]
+            if not self.enabled:
+                raise MortalImportError(503, 'MORTAL_IMPORT_PAUSED', '현재 PAIPU에서 모탈 결과 링크를 직접 조회할 수 없습니다.')
             if self.pause:
                 until, status, code, message, upstream = self.pause
                 if until is None or until > now:

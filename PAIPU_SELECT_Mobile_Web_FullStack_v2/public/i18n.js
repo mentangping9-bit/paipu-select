@@ -2,6 +2,13 @@
 (() => {
 'use strict';
 const messages = {
+  "모탈 결과 링크의 자동 조회도 중단됐습니다. 패보가 담긴 천봉 URL은 바로 열 수 있습니다.": {"en": "Mortal result links are also unavailable. Tenhou links containing replay data still open here.", "ja": "Mortalの結果リンクの自動取得も停止中です。牌譜データを含む天鳳URLはそのまま開けます。"},
+  "패보 링크 붙여넣기": {"en": "Paste a replay link", "ja": "牌譜リンクを貼り付け"},
+  "파일에서 열기": {"en": "Open a file", "ja": "ファイルから開く"},
+  "마작 AI 콤보에서 천봉 URL 복사하는 법": {"en": "How to copy Tenhou URLs in Mahjong AI Combo", "ja": "Mahjong AI Comboで天鳳URLをコピーする方法"},
+  "현재 PAIPU에서 모탈 결과 링크를 직접 조회할 수 없습니다.": {"en": "PAIPU cannot currently fetch Mortal result links.", "ja": "現在、PAIPUではMortalの結果リンクを直接取得できません。"},
+  "천봉 URL 한 개 또는 여러 개를 붙여넣으면 국 목록이 열립니다.": {"en": "Paste one or more Tenhou URLs to open the hand list.", "ja": "天鳳URLを1つ、またはまとめて貼り付けると局一覧が開きます。"},
+  "링크 목록이 너무 큽니다. 파일에서 열어 주세요.": {"en": "This link list is too large. Open it as a file.", "ja": "リンク一覧が大きすぎます。ファイルから開いてください。"},
   "모탈 분석 결과 링크": {"en":"Mortal result link","ja":"Mortalの解析結果リンク"},
   "분석을 마친 모탈 결과 링크를 붙여넣으세요.": {"en":"Paste a completed Mortal result link.","ja":"解析済みのMortalの結果リンクを貼り付けてください。"},
   "천봉 URL 또는 JSON 열기": {"en":"Open Tenhou URLs or JSON","ja":"天鳳URL・JSONを開く"},

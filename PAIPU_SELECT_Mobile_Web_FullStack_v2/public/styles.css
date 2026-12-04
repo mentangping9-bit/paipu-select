@@ -81,7 +81,7 @@ body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){di
 #mortalInput{font-size:16px}
 .mortal-home-form{text-align:start;margin:12px 0}
 .mortal-home-form .url-entry{grid-template-columns:minmax(0,1fr) auto}
-.mortal-home-form input{width:100%;min-width:0;padding:12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px}
+.mortal-home-form textarea{width:100%;min-width:0;padding:12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px}
 .mortal-home-form .btn{min-height:46px}
 @media(max-width:420px){.tabbar .tab{padding-inline:12px}}
 .operator-mode-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:13px 14px;border:1px solid #e7dbcf;border-radius:9px;background:#fcf7ef}
@@ -119,3 +119,5 @@ body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){di
  .operator-replay-form .btn{justify-self:start}
  .operator-limit-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+html[data-mortal-remote="ready"] [data-mortal-paused]{display:none!important}

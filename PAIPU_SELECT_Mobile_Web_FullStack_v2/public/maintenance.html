@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-mortal-remote="paused">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -16,15 +16,16 @@
   </header>
   <img class="maintenance-mascot" src="./assets/mascot-apology.webp" alt="" width="768" height="512">
   <h1>작혼 링크 조회가 잠시 중단되었습니다</h1>
-  <p>분석을 마친 모탈 결과 링크를 붙여넣으세요.</p>
+  <p data-mortal-paused>모탈 결과 링크의 자동 조회도 중단됐습니다. 패보가 담긴 천봉 URL은 바로 열 수 있습니다.</p>
       <form id="mortalHomeForm" class="mortal-home-form">
-        <label for="mortalHomeInput" class="field-label">모탈 분석 결과 링크</label>
-        <div class="url-entry"><input id="mortalHomeInput" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="1024" placeholder="https://mjai.ekyu.moe/…"><button class="btn primary" type="submit">불러오기</button></div>
+        <label for="mortalHomeInput" class="field-label">패보 링크 붙여넣기</label>
+        <div class="url-entry"><textarea id="mortalHomeInput" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="5242880" placeholder="https://tenhou.net/5/#json=…"></textarea><button class="btn primary" type="submit">불러오기</button></div>
         <p id="mortalHomeError" role="alert" class="error" hidden></p>
       </form>
-  <a class="linkbtn maintenance-import" href="./?source=mortal">천봉 URL 또는 JSON 열기</a>
-  <p class="maintenance-apology">이용에 불편을 드려 죄송합니다.</p>
+  <a class="linkbtn maintenance-import" href="./?source=mortal&amp;input=file">파일에서 열기</a>
+  <p data-mortal-paused><a class="linkbtn" href="https://mjai.akisin.app/en/guide" target="_blank" rel="noopener noreferrer">마작 AI 콤보에서 천봉 URL 복사하는 법</a></p>
+      <p class="maintenance-apology">이용에 불편을 드려 죄송합니다.</p>
 </main>
-<script src="./i18n.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script>
 </body>
 </html>
