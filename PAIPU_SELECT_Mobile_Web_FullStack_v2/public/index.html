@@ -20,8 +20,13 @@
     <section id="siteMaintenance" class="maintenance-card" aria-labelledby="siteMaintenanceTitle" hidden>
       <img class="maintenance-mascot" src="./assets/mascot-apology.webp" alt="" width="768" height="512">
       <h1 id="siteMaintenanceTitle">작혼 링크 조회가 잠시 중단되었습니다</h1>
-      <p>모탈 결과 링크와 JSON 파일로는 계속 변환할 수 있습니다.</p>
-      <a class="btn primary maintenance-import" href="./?source=mortal">모탈 결과 또는 JSON으로 변환</a>
+      <p>분석을 마친 모탈 결과 링크를 붙여넣으세요.</p>
+      <form id="mortalHomeForm" class="mortal-home-form">
+        <label for="mortalHomeInput" class="field-label">모탈 분석 결과 링크</label>
+        <div class="url-entry"><input id="mortalHomeInput" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="1024" placeholder="https://mjai.ekyu.moe/…"><button class="btn primary" type="submit">불러오기</button></div>
+        <p id="mortalHomeError" role="alert" class="error" hidden></p>
+      </form>
+      <a class="linkbtn maintenance-import" href="./?source=mortal">천봉 URL 또는 JSON 열기</a>
       <p class="maintenance-apology">이용에 불편을 드려 죄송합니다.</p>
     </section>
     <section id="servicePause" class="service-pause" aria-labelledby="servicePauseTitle" hidden>
@@ -145,27 +150,7 @@
       <div id="mortalMode" class="input-content" role="tabpanel" aria-labelledby="mortalTab" hidden>
         <label for="mortalInput" class="field-label">모탈 결과 링크 또는 천봉 URL 목록</label>
         <div class="url-entry"><textarea id="mortalInput" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https://mjai.ekyu.moe/killerducky/?data=…"></textarea><button type="button" id="mortalConvertBtn" class="btn primary">불러오기</button></div>
-        <p class="hint">KillerDucky (beta) 결과 링크, 콤보에서 복사한 천봉 URL 목록, 원본 모탈 JSON을 넣을 수 있습니다.</p>
-        <section id="mortalBlocked" class="mortal-manual" aria-labelledby="mortalBlockedTitle" hidden>
-          <strong id="mortalBlockedTitle" role="status">이 브라우저에서 결과를 직접 읽지 못했습니다.</strong>
-          <p class="hint">모탈 결과를 열고 ‘PAIPU로 가져오기’ 북마크를 실행하거나, 원본 JSON을 복사해 위 입력칸에 붙여넣으세요.</p>
-          <div class="mortal-actions">
-            <a id="mortalViewerLink" class="btn primary" target="_blank" rel="noopener noreferrer">모탈 결과 화면 열기</a>
-            <a id="mortalRawLink" class="btn outline" target="_blank" rel="noopener noreferrer">원본 JSON 열기</a>
-          </div>
-        </section>
-        <details id="mortalBookmark" class="mortal-manual">
-          <summary>모탈 화면에서 한 번에 가져오기 · 최초 설정</summary>
-          <ol class="mortal-steps">
-            <li>PC에서는 아래 ‘PAIPU로 가져오기’를 북마크 바에 끌어다 놓으세요. 스마트폰에서는 이 페이지를 북마크에 추가한 뒤, 저장한 북마크의 이름과 주소를 편집하세요. 이름은 ‘PAIPU로 가져오기’, 주소는 아래 버튼으로 복사한 값을 쓰세요.</li>
-            <li>모탈 결과 화면을 열고 저장한 북마크를 실행하면 국 선택 화면이 열립니다.</li>
-          </ol>
-          <div class="mortal-actions">
-            <a id="mortalBookmarkDrag" class="btn outline" draggable="true">PAIPU로 가져오기</a>
-            <button id="mortalBookmarkCopy" type="button" class="btn outline">북마크 주소 복사</button>
-          </div>
-          <textarea id="mortalBookmarkAddress" rows="2" readonly aria-label="북마크 주소" spellcheck="false" hidden></textarea>
-        </details>
+        <p class="hint">모탈 결과 링크를 붙여넣으면 자동으로 국 목록을 불러옵니다. 천봉 URL 목록과 원본 JSON도 넣을 수 있습니다.</p>
       </div>
       <div id="fileMode" class="input-content" role="tabpanel" aria-labelledby="fileTab" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>JSON 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.json / .txt / 천봉 URL 목록</span></label><input id="jsonInput" type="file" accept=".json,.txt,.jsonl,application/json,text/plain" hidden><p class="hint">천봉 형식 패보와 모탈 결과 JSON을 불러올 수 있습니다. 파일은 브라우저에서 처리합니다.</p></div>
       <div id="errorBox" class="error" role="alert" hidden></div>
@@ -198,6 +183,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-import.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
 </body>
 </html>

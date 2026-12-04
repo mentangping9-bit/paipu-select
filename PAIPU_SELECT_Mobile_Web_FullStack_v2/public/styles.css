@@ -79,15 +79,10 @@ body:is([data-site-mode="maintenance"],[data-site-mode="loading"]) :is(#serviceP
 body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){display:none!important}
 .maintenance-import{display:inline-flex;margin:10px 0 2px;text-decoration:none;align-items:center;justify-content:center;text-align:center}
 #mortalInput{font-size:16px}
-.mortal-manual{margin-top:16px;padding:14px;border:1px solid #e2d7ce;border-radius:10px;background:#fffaf3}
-.mortal-manual summary{font-weight:700;cursor:pointer}
-.mortal-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.mortal-actions .btn{padding:8px 12px;min-height:44px;text-decoration:none}
-.mortal-steps{margin:10px 0 0;padding-inline-start:1.5em;color:#77695f;font-size:13px;line-height:1.65}
-.mortal-steps li+li{margin-top:6px}
-#mortalBookmarkDrag{cursor:grab}
-#mortalBookmarkAddress{margin-top:10px;font-size:16px}
-@media(max-width:520px){.mortal-actions .btn{flex:1}#mortalBookmarkDrag{display:none}}
+.mortal-home-form{text-align:start;margin:12px 0}
+.mortal-home-form .url-entry{grid-template-columns:minmax(0,1fr) auto}
+.mortal-home-form input{width:100%;min-width:0;padding:12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px}
+.mortal-home-form .btn{min-height:46px}
 @media(max-width:420px){.tabbar .tab{padding-inline:12px}}
 .operator-mode-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:13px 14px;border:1px solid #e7dbcf;border-radius:9px;background:#fcf7ef}
 .operator-mode-card h3{font-size:14px;margin:0 0 6px}

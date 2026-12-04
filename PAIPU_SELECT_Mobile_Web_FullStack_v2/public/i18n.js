@@ -2,6 +2,19 @@
 (() => {
 'use strict';
 const messages = {
+  "모탈 분석 결과 링크": {"en":"Mortal result link","ja":"Mortalの解析結果リンク"},
+  "분석을 마친 모탈 결과 링크를 붙여넣으세요.": {"en":"Paste a completed Mortal result link.","ja":"解析済みのMortalの結果リンクを貼り付けてください。"},
+  "천봉 URL 또는 JSON 열기": {"en":"Open Tenhou URLs or JSON","ja":"天鳳URL・JSONを開く"},
+  "모탈 분석 결과 링크를 붙여넣어 주세요.": {"en":"Paste a Mortal analysis result link.","ja":"Mortalの解析結果リンクを貼り付けてください。"},
+  "모탈 결과 링크를 붙여넣으면 자동으로 국 목록을 불러옵니다. 천봉 URL 목록과 원본 JSON도 넣을 수 있습니다.": {"en":"Paste a Mortal result link to open the hand list. Tenhou URLs and the original JSON are also supported.","ja":"Mortalの結果リンクを貼り付けると局一覧を読み込みます。天鳳URL一覧と元のJSONにも対応しています。"},
+  "모탈이 PAIPU 서버의 자동 조회를 허용하지 않았습니다.": {"en":"Mortal did not allow this automated request from PAIPU.","ja":"MortalがPAIPUサーバーからの自動取得を許可しませんでした。"},
+  "모탈이 PAIPU 서버의 접근을 거절했습니다.": {"en":"Mortal denied access from the PAIPU server.","ja":"MortalがPAIPUサーバーからのアクセスを拒否しました。"},
+  "모탈의 요청 한도에 도달했습니다.": {"en":"Mortal’s request limit has been reached.","ja":"Mortalのリクエスト上限に達しました。"},
+  "모탈 서버에서 결과를 받지 못했습니다.": {"en":"The Mortal server did not return a report.","ja":"Mortalサーバーから結果を取得できませんでした。"},
+  "모탈 서버의 압축 형식을 읽지 못했습니다.": {"en":"The Mortal response used an unsupported encoding.","ja":"Mortalサーバーの圧縮形式に対応していません。"},
+  "모탈 서버의 응답 시간이 초과되었습니다.": {"en":"Mortal did not respond in time.","ja":"Mortalサーバーの応答がタイムアウトしました。"},
+  "PAIPU 서버가 모탈에 연결하지 못했습니다.": {"en":"PAIPU could not connect to Mortal.","ja":"PAIPUからMortalに接続できませんでした。"},
+  "다른 모탈 패보를 불러오고 있습니다.": {"en":"Another Mortal report is being loaded.","ja":"ほかのMortal牌譜を取得しています。"},
   "작혼 링크 조회가 잠시 중단되었습니다": {"en":"Mahjong Soul link lookup is paused","ja":"雀魂リンクからの取得を一時停止しています"},
   "모탈 결과 링크와 JSON 파일로는 계속 변환할 수 있습니다.": {"en":"You can still convert Mortal result links and JSON files.","ja":"Mortalの解析結果リンクやJSONファイルからは引き続き変換できます。"},
   "모탈 결과 또는 JSON으로 변환": {"en":"Convert a Mortal result or JSON file","ja":"Mortalの結果・JSONから変換"},

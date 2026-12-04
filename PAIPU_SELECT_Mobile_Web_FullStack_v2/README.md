@@ -1,22 +1,18 @@
 # PAIPU SELECT application
 
-## v3.14.0 · Import from the Mortal result tab
+## v3.15.0 · Paste a Mortal result link
 
-For a completed KillerDucky (beta) result, paste its result link into **모탈 결과**.
-If the browser cannot load it across origins, set up **PAIPU로 가져오기** as a
-bookmark once. Run the bookmark from the Mortal result tab to open the round picker.
-The bookmark reads the confirmed report in its own tab and passes only the
-Tenhou replay in a browser URL fragment, which is cleared on import. The replay
-is not sent in an HTTP request to PAIPU SELECT.
+Pasting a completed KillerDucky result URL or a Classic report URL starts
+an import. The browser sends only its validated report filename to PAIPU.
+The server makes one GET to the original public report, validates its
+four-player Tenhou hands and returns the replay. No game lookup, Mortal
+analysis submission, third-party proxy, or NAGA order is made.
 
-The same input also accepts the original report JSON and Tenhou editor URLs
-copied from Mahjong AI Combo, including lists pasted with spaces in place of
-line breaks. A downloaded file still works in the JSON tab.
-
-The importer accepts existing report JSON from `mjai.ekyu.moe`. It never
-proxies a request through PAIPU SELECT, starts an analysis or submits a
-Mahjong Soul link. Imports and local file conversion remain available
-from the maintenance notice while Mahjong Soul lookup is paused.
+Identical concurrent requests share one read; completed records are
+cached for ten minutes in memory. Access denials stop uncached imports
+on the instance and a rate limit honors the provider’s Retry-After. The
+maintenance page exposes the same input without enabling Mahjong Soul
+lookups. Saved desktop bookmarks, original JSON and Tenhou URLs still work.
 
 ## v3.12.2 · operator lookup limits
 

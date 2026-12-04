@@ -34,6 +34,7 @@ from replay_policy import (PER_MINUTE, MIN_INTERVAL, ACCOUNT_REST, CIRCUIT_REST,
                            CONGESTION_MESSAGE, OPERATOR_PAUSE_MESSAGE)
 from game_runtime import GameRuntime
 from majsoul_client import GameConnections
+from mortal_report import API_PATH as MORTAL_IMPORT_PATH, MortalImporter, MortalImportError
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -58,7 +59,7 @@ TTL = 2 * 60 * 60
 MAX_JSON = 12 * 1024 * 1024
 SESSION_LIMIT = 1500
 OPERATOR_KEY = os.getenv('PAIPU_OPERATOR_KEY', '')
-STATIC_PATHS = {'/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
+STATIC_PATHS = {'/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
 VISITOR_COOKIE = 'ps_visitor'
 VISITOR_SIGNING_KEY = secrets.token_bytes(32)
 REPLAY_QUEUE_ENABLED = os.getenv('PAIPU_REPLAY_QUEUE_ENABLED', 'true').strip().lower() not in ('0', 'false', 'off')
@@ -66,6 +67,7 @@ replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else
                                    global_per_minute=PER_MINUTE,min_interval=MIN_INTERVAL)
 game_runtime = GameRuntime()
 game_connections = GameConnections()
+mortal_importer = MortalImporter()
 operator_replay_lock = threading.Lock()
 operator_limit_lock = threading.Lock()
 
@@ -492,12 +494,12 @@ class Handler(SimpleHTTPRequestHandler):
     def _frontend_allowed(self):
         return (self.headers.get("Origin") == "https://paipu-select-web.onrender.com"
                 and urlsplit(self.path).path in ("/api/health", "/api/service/status", "/api/auth/status",
-                                                "/api/convert", "/api/convert/status"))
+                                                "/api/convert", "/api/convert/status", MORTAL_IMPORT_PATH))
 
     def do_OPTIONS(self):
         method = self.headers.get("Access-Control-Request-Method", "")
         requested = {v.strip().lower() for v in self.headers.get("Access-Control-Request-Headers", "").split(",") if v.strip()}
-        allowed_method = "POST" if urlsplit(self.path).path == "/api/convert" else "GET"
+        allowed_method = "POST" if urlsplit(self.path).path in ("/api/convert", MORTAL_IMPORT_PATH) else "GET"
         if not self._frontend_allowed() or method != allowed_method or not requested <= {"content-type", "x-paipu-visitor"}:
             return self.json_reply(403, {"error":"요청 출처가 허용되지 않았습니다."})
         self.send_response(204)
@@ -522,7 +524,7 @@ class Handler(SimpleHTTPRequestHandler):
             # disabled. HTML/API responses retain their stricter image policy.
             policy = "default-src 'none'; img-src data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
         else:
-            policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://mjai.ekyu.moe/report/; img-src 'self'; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+            policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
         self.send_header('Content-Security-Policy', policy)
         if os.getenv('PUBLIC_HTTPS') == '1':
             self.send_header('Strict-Transport-Security', 'max-age=15552000')
@@ -595,7 +597,7 @@ class Handler(SimpleHTTPRequestHandler):
         return None, None
 
     def _read_request(self):
-        frontend = self._frontend_allowed() and urlsplit(self.path).path == '/api/convert'
+        frontend = self._frontend_allowed() and urlsplit(self.path).path in ('/api/convert', MORTAL_IMPORT_PATH)
         if self.headers.get('Sec-Fetch-Site') == 'cross-site' and not frontend:
             raise ValueError('요청 출처가 허용되지 않았습니다.')
         origin = self.headers.get('Origin')
@@ -637,7 +639,7 @@ class Handler(SimpleHTTPRequestHandler):
         mortal = params.get('source') == ['mortal']
         page = 'maintenance.html' if not (setup or mortal) and maintenance_enabled() else 'index.html'
         html = (PUBLIC / page).read_text(encoding='utf-8')
-        for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js', 'converter.js', 'mortal-import.js', 'link-utils.js', 'i18n.js', 'styles.css'):
+        for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js', 'converter.js', 'mortal-import.js', 'mortal-home.js', 'link-utils.js', 'i18n.js', 'styles.css'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
         raw = html.encode('utf-8')
         self.send_response(200)
@@ -687,7 +689,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.14.0',
+                                  'version': '3.15.0',
                                   # Render probes this route even without a visitor.
                                   # Use /api/service/status for the authoritative mode.
                                   'maintenance': service_mode.enabled if service_mode else MAINTENANCE,
@@ -762,10 +764,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(status, data, **kwargs)
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts',
                           '/api/operator/mode', '/api/operator/accounts/add', '/api/operator/accounts/delete',
-                          '/api/operator/replay-test', '/api/operator/replay-limits', '/api/convert'):
+                          '/api/operator/replay-test', '/api/operator/replay-limits', '/api/convert', MORTAL_IMPORT_PATH):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
             body = self._read_request()
+            if action == MORTAL_IMPORT_PATH:
+                try:
+                    record = mortal_importer.load(body.get('report'))
+                    return self.json_reply(200, {'record': record})
+                except MortalImportError as exc:
+                    headers = {'Retry-After': exc.retry_after} if exc.retry_after else None
+                    return self.json_reply(exc.status, exc.payload(), headers=headers)
             if (operator_action or action.startswith('/api/auth/')) and not self._operator_authorized(required=operator_action):
                 return self.json_reply(403, {'code': 'OPERATOR_AUTH_REQUIRED',
                     'error': '공용 계정의 인증 설정에는 운영자 인증키가 필요합니다.'})
