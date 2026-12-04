@@ -146,6 +146,14 @@
         <label for="mortalInput" class="field-label">모탈 분석 결과 URL</label>
         <div class="url-entry"><input id="mortalInput" type="url" spellcheck="false" autocomplete="off" maxlength="1024" placeholder="https://mjai.ekyu.moe/killerducky/?data=…"><button type="button" id="mortalConvertBtn" class="btn primary">불러오기</button></div>
         <p class="hint">모탈에서 KillerDucky (beta)로 분석을 마친 뒤 결과 링크를 붙여넣으세요. 결과에 포함된 국을 골라 NAGA로 보낼 수 있습니다.</p>
+        <details id="mortalManual" class="mortal-manual" hidden>
+          <summary>모탈 JSON 직접 가져오기</summary>
+          <p class="hint">원본 JSON을 열고 내용을 복사한 뒤 아래에 붙여넣으세요. 파일로 저장했다면 JSON 파일 탭에서 열 수 있습니다.</p>
+          <a id="mortalRawLink" class="btn outline" target="_blank" rel="noopener noreferrer">원본 JSON 열기</a>
+          <label class="field-label" for="mortalPasteInput">모탈 JSON 붙여넣기</label>
+          <textarea id="mortalPasteInput" rows="4" spellcheck="false" autocomplete="off"></textarea>
+          <button id="mortalPasteBtn" type="button" class="btn primary">JSON에서 국 불러오기</button>
+        </details>
       </div>
       <div id="fileMode" class="input-content" role="tabpanel" aria-labelledby="fileTab" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>JSON 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.json / .txt / 천봉 URL 목록</span></label><input id="jsonInput" type="file" accept=".json,.txt,.jsonl,application/json,text/plain" hidden><p class="hint">천봉 형식 패보와 모탈 결과 JSON을 불러올 수 있습니다. 파일은 브라우저에서 처리합니다.</p></div>
       <div id="errorBox" class="error" role="alert" hidden></div>
@@ -178,6 +186,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-import.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
 </body>
 </html>

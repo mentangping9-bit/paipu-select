@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const parser = globalThis.NagaParser;
 const backend=globalThis.PaipuBackend, fetch=backend.request;
 let serverState='starting';
-function renderServerState(){const el=$('serverStatus');el.hidden=serverState==='ready';el.textContent=t(serverState==='failed'?'서버 준비에 시간이 걸립니다. 잠시 후 다시 시도해 주세요.':'변환 서버를 준비하고 있습니다. 링크를 붙여넣거나 JSON 파일을 먼저 사용할 수 있습니다.');}
+function renderServerState(){const el=$('serverStatus');el.hidden=mode!=='url'||serverState==='ready';el.textContent=t(serverState==='failed'?'서버 준비에 시간이 걸립니다. 잠시 후 다시 시도해 주세요.':'변환 서버를 준비하고 있습니다. 링크를 붙여넣거나 JSON 파일을 먼저 사용할 수 있습니다.');}
 document.addEventListener('paipu-server-state',e=>{serverState=e.detail;renderServerState();});
 const i18n=globalThis.PaipuI18n, t=i18n.t;
 let authSnapshot=null;
@@ -75,6 +75,7 @@ function switchTab(to){
  }
  $('inputHeading').textContent=t(inputTitles[mode]);
  $('usageGuide').hidden=mode!=='url';
+ renderServerState();
 }
 function normalizeRecord(v){if(typeof v==='string'){try{return JSON.parse(v);}catch{throw new Error(t('서버가 올바른 JSON을 반환하지 않았습니다.'));}}
  if(v&&typeof v==='object'){for(const prop of ['tenhou','result','data','json','record','payload']){if(v[prop]&&typeof v[prop]==='object'&&Array.isArray(v[prop].log))return v[prop];}return v;}
@@ -141,20 +142,29 @@ async function loadFromMortal(){
  }
  mortalBusy=true;updateMortalButton();
  try{
-  await backend.ready();
-  const res=await fetch('/api/mortal/import',{method:'POST',
-   headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value}),signal:AbortSignal.timeout(16000)});
-  const data=await res.json().catch(()=>({}));
-  if(!res.ok){
-   const seconds=Number(res.headers.get('Retry-After'));
-   const remaining=Number.isFinite(seconds)&&seconds>0
-    ? ' '+t('{time} 후 다시 시도할 수 있습니다.',{time:seconds>=60?t('{n}분',{n:Math.ceil(seconds/60)}):t('{n}초',{n:seconds})}):'';
-   alertError(t(data.error||'모탈 결과를 불러오지 못했습니다.')+remaining);
+  const mortal=globalThis.PaipuMortal;
+  const source=mortal.reportUrl(value);
+  const link=$('mortalRawLink');
+  if(link.href!==source)$('mortalPasteInput').value='';
+  link.href=source;
+  const data=await mortal.readReport(source);
+  if(!data){
+   $('mortalManual').hidden=false;
+   $('mortalManual').open=true;
    return;
   }
+  $('mortalManual').hidden=true;
   importData(data,'모탈 분석 패보');
- }catch(e){alertError(t('모탈 결과를 불러오지 못했습니다.'));}
+ }catch(e){alertError(i18n.error(e.message||'모탈 결과를 불러오지 못했습니다.'));}
  finally{mortalBusy=false;updateMortalButton();}
+}
+function loadMortalPaste(){
+ clearError();
+ try{
+  const record=globalThis.PaipuMortal.parseReport($('mortalPasteInput').value.trim());
+  $('mortalManual').open=false;
+  importData(record,'모탈 분석 패보');
+ }catch(e){alertError(i18n.error(e.message));}
 }
 async function loadFromUrl(){
  const raw=$('paipuInput').value.trim();
@@ -227,6 +237,8 @@ $('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('fil
 $('mortalTab').onclick=()=>switchTab('mortal');
 $('mortalConvertBtn').onclick=loadFromMortal;
 $('mortalInput').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();loadFromMortal();}};
+$('mortalPasteBtn').onclick=loadMortalPaste;
+$('mortalInput').oninput=()=>{$('mortalManual').hidden=true;};
 if(mortalOnly){
  $('urlTab').hidden=true;
  showMaintenance(true);

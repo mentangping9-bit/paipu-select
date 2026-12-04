@@ -79,6 +79,10 @@ body:is([data-site-mode="maintenance"],[data-site-mode="loading"]) :is(#serviceP
 body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){display:none!important}
 .maintenance-import{display:inline-flex;margin:10px 0 2px;text-decoration:none;align-items:center;justify-content:center;text-align:center}
 #mortalInput{min-width:0;width:100%;padding:12px;border:1px solid #d9cfc5;border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
+.mortal-manual{margin-top:16px;padding:14px;border:1px solid #e2d7ce;border-radius:10px;background:#fffaf3}
+.mortal-manual summary{font-weight:700;cursor:pointer}
+.mortal-manual a.btn{display:inline-flex;text-decoration:none;margin-bottom:12px}
+.mortal-manual textarea{width:100%;padding:10px;margin-bottom:8px;border:1px solid #d9cfc5;border-radius:8px;font:inherit;font-size:16px}
 @media(max-width:420px){.tabbar .tab{padding-inline:12px}}
 .operator-mode-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:13px 14px;border:1px solid #e7dbcf;border-radius:9px;background:#fcf7ef}
 .operator-mode-card h3{font-size:14px;margin:0 0 6px}

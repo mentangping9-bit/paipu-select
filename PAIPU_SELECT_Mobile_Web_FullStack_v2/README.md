@@ -1,18 +1,18 @@
 # PAIPU SELECT application
 
-## v3.13.0 · Mortal result import
+## v3.13.1 · Mortal result import
 
 After an analysis is complete in Mortal's KillerDucky (beta) UI, paste the
 result link into **모탈 결과**. A direct Mortal report JSON link also works.
-PAIPU SELECT downloads the existing public report and reads its original
-Tenhou-format hands. Use the usual round picker and NAGA copy controls.
-Downloaded Mortal JSON also works in the local file tab.
+PAIPU SELECT opens the report's original Tenhou-format hands in the
+browser. If the browser cannot read the JSON across origins, use **원본 JSON 열기**,
+then copy and paste the JSON or open a downloaded file in the JSON tab.
+Use the usual round picker and NAGA copy controls.
 
-The importer only requests report JSON from `mjai.ekyu.moe`. It never
-starts an analysis or re-submits a Mahjong Soul link. One uncached report
-request per minute is allowed per server process, with completed imports held
-in a small memory cache for 10 minutes. The import and local file conversion
-remain available from the maintenance notice while Mahjong Soul lookup is paused.
+The importer accepts existing report JSON from `mjai.ekyu.moe`. It never
+proxies a request through PAIPU SELECT, starts an analysis or submits a
+Mahjong Soul link. Imports and local file conversion remain available
+from the maintenance notice while Mahjong Soul lookup is paused.
 
 ## v3.12.2 · operator lookup limits
 
