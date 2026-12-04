@@ -1,13 +1,17 @@
 # PAIPU SELECT application
 
-## v3.13.1 · Mortal result import
+## v3.14.0 · Import from the Mortal result tab
 
-After an analysis is complete in Mortal's KillerDucky (beta) UI, paste the
-result link into **모탈 결과**. A direct Mortal report JSON link also works.
-PAIPU SELECT opens the report's original Tenhou-format hands in the
-browser. If the browser cannot read the JSON across origins, use **원본 JSON 열기**,
-then copy and paste the JSON or open a downloaded file in the JSON tab.
-Use the usual round picker and NAGA copy controls.
+For a completed KillerDucky (beta) result, paste its result link into **모탈 결과**.
+If the browser cannot load it across origins, set up **PAIPU로 가져오기** as a
+bookmark once. Run the bookmark from the Mortal result tab to open the round picker.
+The bookmark reads the confirmed report in its own tab and passes only the
+Tenhou replay in a browser URL fragment, which is cleared on import. The replay
+is not sent in an HTTP request to PAIPU SELECT.
+
+The same input also accepts the original report JSON and Tenhou editor URLs
+copied from Mahjong AI Combo, including lists pasted with spaces in place of
+line breaks. A downloaded file still works in the JSON tab.
 
 The importer accepts existing report JSON from `mjai.ekyu.moe`. It never
 proxies a request through PAIPU SELECT, starts an analysis or submits a

@@ -687,7 +687,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.13.1',
+                                  'version': '3.14.0',
                                   # Render probes this route even without a visitor.
                                   # Use /api/service/status for the authoritative mode.
                                   'maintenance': service_mode.enabled if service_mode else MAINTENANCE,
