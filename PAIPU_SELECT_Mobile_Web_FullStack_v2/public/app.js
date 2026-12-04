@@ -27,15 +27,22 @@ function setReplayCooldown(data,response){
  retryTimer=setInterval(updateConvertButton,1000);updateConvertButton();
 }
 
-let rounds = []; let chosen = new Set(); let mode = 'url'; let latestFile = ''; let busy = false;
+let rounds = []; let chosen = new Set(); let mode = 'url'; let latestFile = ''; let busy = false, mortalBusy = false;
 let koreanServerReady = null; let authenticated = false; let sharedReady = false; let serviceSetup = false;
 let managedAccounts=false, accountSnapshot=null, authBusy=false, editing=false;
 let operatorReplay=null, operatorReplayId=0, operatorPreview=false;
 let operatorLimits=null, operatorLimitTimer=0, manualUntil=0, providerUntil=0;
-const operatorMode = new URL(location.href).searchParams.get('setup') === '1';
+const pageParameters = new URL(location.href).searchParams;
+const operatorMode = pageParameters.get('setup') === '1';
+const mortalOnly = !operatorMode && pageParameters.get('source') === 'mortal';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
 function showMaintenance(enabled){
  if(operatorMode)return;
+ if(mortalOnly){
+  document.body.dataset.siteMode='mortal';
+  $('siteMaintenance').hidden=true;
+  return;
+ }
  document.body.dataset.siteMode=enabled?'maintenance':'operation';
  $('siteMaintenance').hidden=!enabled;
 }
@@ -56,7 +63,19 @@ function alertError(message){const el=$('errorBox');el.textContent=message;el.hi
 function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;}
 let toastTimer=0;
 function toast(message){const el=$('toast');el.textContent=t(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500);}
-function switchTab(to){mode=to;clearError();const isUrl=to==='url';$('backendInfo').hidden=true;$('urlMode').hidden=!isUrl;$('fileMode').hidden=isUrl;$('urlTab').classList.toggle('active',isUrl);$('fileTab').classList.toggle('active',!isUrl);$('urlTab').setAttribute('aria-selected',String(isUrl));$('fileTab').setAttribute('aria-selected',String(!isUrl));}
+const inputTitles={url:'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
+function switchTab(to){
+ mode=mortalOnly&&to==='url'?'mortal':to;
+ clearError();
+ for(const key of ['url','mortal','file']){
+  const active=key===mode;
+  $(key+'Mode').hidden=!active;
+  $(key+'Tab').classList.toggle('active',active);
+  $(key+'Tab').setAttribute('aria-selected',String(active));
+ }
+ $('inputHeading').textContent=t(inputTitles[mode]);
+ $('usageGuide').hidden=mode!=='url';
+}
 function normalizeRecord(v){if(typeof v==='string'){try{return JSON.parse(v);}catch{throw new Error(t('서버가 올바른 JSON을 반환하지 않았습니다.'));}}
  if(v&&typeof v==='object'){for(const prop of ['tenhou','result','data','json','record','payload']){if(v[prop]&&typeof v[prop]==='object'&&Array.isArray(v[prop].log))return v[prop];}return v;}
  throw new Error(t('서버 응답에 천봉 JSON이 없습니다.'));}
@@ -107,10 +126,44 @@ async function replayResponse(response){
  }
  return data;
 }
+function updateMortalButton(){
+ const button=$('mortalConvertBtn');
+ button.disabled=mortalBusy;
+ button.textContent=t(mortalBusy?'모탈 결과를 가져오는 중…':'불러오기');
+}
+async function loadFromMortal(){
+ if(mortalBusy)return;
+ clearError();
+ const value=$('mortalInput').value.trim();
+ if(!value){
+  alertError(t('모탈의 KillerDucky (beta) 분석 결과 링크를 붙여넣어 주세요.'));
+  return;
+ }
+ mortalBusy=true;updateMortalButton();
+ try{
+  await backend.ready();
+  const res=await fetch('/api/mortal/import',{method:'POST',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value}),signal:AbortSignal.timeout(16000)});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){
+   const seconds=Number(res.headers.get('Retry-After'));
+   const remaining=Number.isFinite(seconds)&&seconds>0
+    ? ' '+t('{time} 후 다시 시도할 수 있습니다.',{time:seconds>=60?t('{n}분',{n:Math.ceil(seconds/60)}):t('{n}초',{n:seconds})}):'';
+   alertError(t(data.error||'모탈 결과를 불러오지 못했습니다.')+remaining);
+   return;
+  }
+  importData(data,'모탈 분석 패보');
+ }catch(e){alertError(t('모탈 결과를 불러오지 못했습니다.'));}
+ finally{mortalBusy=false;updateMortalButton();}
+}
 async function loadFromUrl(){
+ const raw=$('paipuInput').value.trim();
+ let isMortal=false;
+ try{isMortal=new URL(raw).hostname==='mjai.ekyu.moe';}catch{}
+ if(isMortal){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
  if(busy||Date.now()<retryUntil)return;
  clearError();let value;
- try{value=normalizedUrl($('paipuInput').value);}catch(e){alertError(i18n.error(e.message));return;}
+ try{value=normalizedUrl(raw);}catch(e){alertError(i18n.error(e.message));return;}
  busy=true;updateConvertButton();
  try{
   const health=await backend.ready();
@@ -171,6 +224,14 @@ window.addEventListener('pagehide',()=>{$('operatorKeyInput').value='';});
 $('nagaBtn').onclick=openNaga;
 $('jsonDownloadBtn').onclick=saveJSON;
 $('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('file');$('convertUrlBtn').onclick=loadFromUrl;$('jsonInput').onchange=e=>readFile(e.target.files?.[0]);const zone=$('dropzone');zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('jsonInput').click();}};zone.ondragover=e=>{e.preventDefault();zone.classList.add('hover');};zone.ondragleave=()=>zone.classList.remove('hover');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('hover');readFile(e.dataTransfer?.files?.[0]);};
+$('mortalTab').onclick=()=>switchTab('mortal');
+$('mortalConvertBtn').onclick=loadFromMortal;
+$('mortalInput').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();loadFromMortal();}};
+if(mortalOnly){
+ $('urlTab').hidden=true;
+ showMaintenance(true);
+ switchTab('mortal');
+}
 $('resetBtn').onclick=()=>{$('inputPanel').hidden=false;$('roundPanel').hidden=true;$('resultPanel').hidden=true;clearError();$('inputPanel').scrollIntoView({behavior:'smooth'});};$('allBtn').onclick=()=>setChosen(()=>true);$('noneBtn').onclick=()=>setChosen(()=>false);$('eastBtn').onclick=()=>setChosen(r=>r.roundNo<4);$('southBtn').onclick=()=>setChosen(r=>r.roundNo>=4&&r.roundNo<8);$('generateBtn').onclick=buildOutput;$('copyBtn').onclick=copyOutput;$('downloadBtn').onclick=saveOutput;$('editBtn').onclick=()=>{$('resultPanel').hidden=true;$('roundPanel').hidden=false;};
 // Server-backed Yostar authentication; no passwords and no session token in JS storage.
 function apiError(data,status){
@@ -494,15 +555,17 @@ async function detectKoreanProvider(){
   try{
     const data=await backend.ready();
     $('buildVersion').textContent=` · ${data.version||''} · ${(data.build_commit||'local').slice(0,7)}`;
+    if(mortalOnly)return;
     koreanServerReady=data.kr_fetch_available===true;
     if(!koreanServerReady){$('backendDetail').textContent=t('패보 변환 라이브러리 로딩에 실패했습니다. 서버 설치 상태를 확인해 주세요.');$('backendInfo').hidden=false;}
     await refreshAuth();
-  }catch(e){if(backend.origin)showMaintenance(true);$('backendDetail').textContent=t('패보 서버가 실행되고 있지 않습니다. 웹서버로 사이트를 열어야 합니다.');$('backendInfo').hidden=false;}
+  }catch(e){if(mortalOnly)return;if(backend.origin)showMaintenance(true);$('backendDetail').textContent=t('패보 서버가 실행되고 있지 않습니다. 웹서버로 사이트를 열어야 합니다.');$('backendInfo').hidden=false;}
 }
 document.addEventListener('paipu-language-change',()=>{
  clearError();$('toast').hidden=true;renderServerState();
  if(authSnapshot)renderAuth(authSnapshot);
  updateConvertButton();
+ updateMortalButton();$('inputHeading').textContent=t(inputTitles[mode]);
  if(queueSnapshot)renderQueue(queueSnapshot);
  if(accountSnapshot)renderAccounts(accountSnapshot);
  if(!$('verifyBtn').disabled)$('verifyBtn').textContent=t('로그인');

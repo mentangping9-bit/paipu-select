@@ -19,8 +19,9 @@
     <p id="siteModeLoading" class="site-mode-loading" role="status">서버 상태를 확인하고 있습니다.</p>
     <section id="siteMaintenance" class="maintenance-card" aria-labelledby="siteMaintenanceTitle" hidden>
       <img class="maintenance-mascot" src="./assets/mascot-apology.webp" alt="" width="768" height="512">
-      <h1 id="siteMaintenanceTitle">서비스를 잠시 중단했습니다</h1>
-      <p>치명적인 오류가 발생해 현재 PAIPU SELECT를 이용할 수 없습니다. 복구 작업을 진행하고 있습니다.</p>
+      <h1 id="siteMaintenanceTitle">작혼 링크 조회가 잠시 중단되었습니다</h1>
+      <p>모탈 결과 링크와 JSON 파일로는 계속 변환할 수 있습니다.</p>
+      <a class="btn primary maintenance-import" href="./?source=mortal">모탈 결과 또는 JSON으로 변환</a>
       <p class="maintenance-apology">이용에 불편을 드려 죄송합니다.</p>
     </section>
     <section id="servicePause" class="service-pause" aria-labelledby="servicePauseTitle" hidden>
@@ -41,8 +42,8 @@
       <p class="notice-apology">이용에 불편을 드려 죄송합니다. 너른 양해 부탁드립니다.</p></div>
     </aside>
     <section class="panel" id="inputPanel">
-      <div class="panel-head"><div><h1>작혼 패보 불러오기</h1><span class="flower" aria-hidden="true">✿</span></div></div>
-      <div class="usage-guide">
+      <div class="panel-head"><div><h1 id="inputHeading">작혼 패보 불러오기</h1><span class="flower" aria-hidden="true">✿</span></div></div>
+      <div id="usageGuide" class="usage-guide">
         <p class="guide-purpose">작혼 패보를 NAGA에서 분석할 수 있는 링크로 변환합니다.</p>
         <ol class="guide-steps" aria-label="사용 순서">
           <li><strong>작혼 공유 링크 붙여넣기</strong><span>작혼 패보의 공유 문구를 그대로 넣고 불러오세요.</span></li>
@@ -51,7 +52,7 @@
         </ol>
         <p class="guide-note">최종 분석 신청과 NP 소모량 확인은 NAGA에서 직접 진행합니다.</p>
       </div>
-      <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" type="button">작혼 링크</button><button id="fileTab" class="tab" role="tab" aria-selected="false" type="button">JSON 파일</button></div>
+      <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">작혼 링크</button><button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button><button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">JSON 파일</button></div>
       <p id="serverStatus" class="hint" role="status" aria-live="polite" hidden></p>
       <div id="urlMode" class="input-content"><label for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
@@ -141,7 +142,12 @@
       <div id="queuePanel" class="notice" role="status" aria-live="polite" hidden><strong id="queueTitle"></strong><p id="queueOverview" class="queue-overview"></p><p id="queueDetail"></p></div>
       <div id="backendInfo" class="notice" hidden><strong>연결 오류</strong><p id="backendDetail"></p></div>
       </div>
-      <div id="fileMode" class="input-content" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>JSON 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.json / .txt / 천봉 URL 목록</span></label><input id="jsonInput" type="file" accept=".json,.txt,.jsonl,application/json,text/plain" hidden><p class="hint">빅코치에서 받은 JSON 또는 천봉 형식의 JSON이 지원됩니다. 업로드한 파일은 외부로 전송되지 않습니다.</p></div>
+      <div id="mortalMode" class="input-content" role="tabpanel" aria-labelledby="mortalTab" hidden>
+        <label for="mortalInput" class="field-label">모탈 분석 결과 URL</label>
+        <div class="url-entry"><input id="mortalInput" type="url" spellcheck="false" autocomplete="off" maxlength="1024" placeholder="https://mjai.ekyu.moe/killerducky/?data=…"><button type="button" id="mortalConvertBtn" class="btn primary">불러오기</button></div>
+        <p class="hint">모탈에서 KillerDucky (beta)로 분석을 마친 뒤 결과 링크를 붙여넣으세요. 결과에 포함된 국을 골라 NAGA로 보낼 수 있습니다.</p>
+      </div>
+      <div id="fileMode" class="input-content" role="tabpanel" aria-labelledby="fileTab" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>JSON 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.json / .txt / 천봉 URL 목록</span></label><input id="jsonInput" type="file" accept=".json,.txt,.jsonl,application/json,text/plain" hidden><p class="hint">천봉 형식 패보와 모탈 결과 JSON을 불러올 수 있습니다. 파일은 브라우저에서 처리합니다.</p></div>
       <div id="errorBox" class="error" role="alert" hidden></div>
     </section>
     <section class="panel" id="roundPanel" hidden>

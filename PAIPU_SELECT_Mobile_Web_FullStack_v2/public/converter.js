@@ -61,7 +61,7 @@
       }
       if (Array.isArray(v)) { v.forEach(item => walk(item, depth + 1)); return; }
       // Explicitly visit probable wrappers only, avoiding scanning analysis blobs.
-      for (const key of ['data','result','paipu','record','records','payload','game','games','rounds','hands','items','content','message']) {
+      for (const key of ['split_logs','data','result','paipu','record','records','payload','game','games','rounds','hands','items','content','message']) {
         if (Object.hasOwn(v,key)) walk(v[key],depth+1);
       }
     }
