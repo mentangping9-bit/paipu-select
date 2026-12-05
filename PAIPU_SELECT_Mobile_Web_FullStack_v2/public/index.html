@@ -155,6 +155,10 @@
       </div>
       <div id="fileMode" class="input-content" role="tabpanel" aria-labelledby="fileTab" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>패보 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.html / .json / .txt</span></label><input id="jsonInput" type="file" accept=".html,.htm,.json,.txt,.jsonl,text/html,application/json,text/plain" hidden><p class="hint">저장한 Classic 결과 HTML이나 패보 JSON을 열 수 있습니다. 파일은 이 브라우저 안에서 읽습니다.</p></div>
       <div id="errorBox" class="error" role="alert" hidden></div>
+      <div id="classicRecovery" hidden>
+        <p class="hint">원본이 열리면 💾 버튼으로 전체 패보를 저장할 수 있습니다. 원본에도 ‘Not Found’가 뜨면 해당 주소에는 패보가 없습니다.</p>
+        <div class="classic-actions"><a id="classicOriginal" class="btn outline" target="_blank" rel="noopener noreferrer">모탈 원본 열기</a><button id="classicSavedFile" class="btn outline" type="button">저장한 패보 열기</button></div>
+      </div>
     </section>
     <section class="panel" id="roundPanel" hidden>
       <div class="panel-head"><div><h2>분석할 국 선택</h2></div><button type="button" id="resetBtn" class="linkbtn">다른 패보 ↗</button></div>

@@ -10,6 +10,8 @@ const html='<!doctype html><html><script>const example='+JSON.stringify(area(jA)
 const published='https://mjai.ekyu.moe/report/a1234567890bcdef.html', archive='https://gh.ekyu.moe/reports/exhibition.html';
 async function main(){
  assert.equal(c.url(published+'#kyoku-0-1'),published);assert.equal(c.url(archive),archive);assert.equal(c.url('解析結果\n'+published),published);assert.equal(c.url('[Mortal]('+published+')'),published);assert.equal(c.url(published+' '+archive),null);
+ for(const share of [published+'?utm_source=chat&fbclid=tracking#kyoku-1-0', '「'+published+'」',published+'.'])assert.equal(c.url(share),published);
+ assert.equal(c.url(published+'?utm_source=test&redirect=https://example.com'),null);
  for(const u of ['http://mjai.ekyu.moe/report/a1234567890bcdef.html',published.replace('mjai.','user@mjai.'),published+'?data=https://example.org',published.replace('.html','.json'),archive.replace('gh.ekyu.moe','gh.ekyu.moe.example.org')])assert.equal(c.url(u),null);
  assert.deepEqual(c.fromHTML(html),[a,b]);
  assert.deepEqual(m.localRecord(html),[a,b]);
@@ -27,6 +29,18 @@ async function main(){
  const input=new EventTarget();let count=0;input.value='';m.onPaste(input,()=>count++);
  const evt=new Event('paste',{cancelable:true});evt.clipboardData={getData:t=>t==='text/html'?html:''};input.dispatchEvent(evt);
  await new Promise(r=>setTimeout(r,5));assert.ok(evt.defaultPrevented);assert.equal(count,1);assert.deepEqual(JSON.parse(input.value),[a,b]);
+ const mobile=new EventTarget();let imports=0;m.onPaste(mobile,()=>imports++);
+ const type=(value,kind,data,composing=false)=>{mobile.value=value;mobile.dispatchEvent(Object.assign(new Event('input'),{inputType:kind,data,isComposing:composing}));};
+ type(published.slice(0,-5),'insertText',published.slice(0,-5));
+ await new Promise(r=>setTimeout(r,150));assert.equal(imports,0);
+ type(published,'insertText',published,true);
+ await new Promise(r=>setTimeout(r,150));assert.equal(imports,0);
+ type(published,'insertText',published);
+ await new Promise(r=>setTimeout(r,150));assert.equal(imports,1);
+ type(published,'insertReplacementText',published);
+ await new Promise(r=>setTimeout(r,150));assert.equal(imports,1);
+ type(jA+' '+jB,'insertReplacementText',null);
+ await new Promise(r=>setTimeout(r,150));assert.equal(imports,2);
  console.log('PASS: Classic links, inert HTML, native rich/plain copy, concatenated JSON, metadata and no alternate fetch after rejection');
  if(process.argv[2]){
   const text=require('node:fs').readFileSync(process.argv[2],'utf8'),records=c.fromHTML(text),rounds=n.parseText(JSON.stringify(records));

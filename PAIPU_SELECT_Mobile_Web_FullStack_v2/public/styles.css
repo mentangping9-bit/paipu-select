@@ -78,6 +78,7 @@ main{padding-top:29px}.panel{padding:0 0 30px;margin:0 0 28px;border-bottom:1px 
 body:is([data-site-mode="maintenance"],[data-site-mode="loading"]) :is(#servicePause,.service-notice,#inputPanel,#roundPanel,#resultPanel){display:none!important}
 body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){display:none!important}
 .maintenance-import{display:inline-flex;margin:10px 0 2px;text-decoration:none;align-items:center;justify-content:center;text-align:center}
+.classic-actions{display:flex;gap:8px;flex-wrap:wrap}.classic-actions .btn{min-width:0;text-decoration:none;flex:1 1 auto}
 #mortalInput{font-size:16px}
 .mortal-home-form{text-align:start;margin:12px 0}
 .mortal-home-form .url-entry{grid-template-columns:minmax(0,1fr) auto}

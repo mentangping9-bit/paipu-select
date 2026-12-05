@@ -2,6 +2,9 @@
 (() => {
 'use strict';
 const messages = {
+  "원본이 열리면 💾 버튼으로 전체 패보를 저장할 수 있습니다. 원본에도 ‘Not Found’가 뜨면 해당 주소에는 패보가 없습니다.": {"en":"If the original opens, use its 💾 button to save the whole game. If it says “Not Found”, there is no report at that address.","ja":"元の結果が開けたら、💾ボタンで全局をまとめて保存できます。「Not Found」と表示される場合、そのURLに牌譜はありません。"},
+  "모탈 원본 열기": {"en":"Open original report","ja":"Mortalの元の結果を開く"},
+  "저장한 패보 열기": {"en":"Open saved replay","ja":"保存した牌譜を開く"},
   "모탈 Classic 패보 변환": {"en": "Convert a Mortal Classic replay", "ja": "Mortal Classicの牌譜変換"},
   "모탈 Classic 패보": {"en": "Mortal Classic replay", "ja": "Mortal Classicの牌譜"},
   "모탈 Classic 링크 또는 국별 JSON": {"en": "Mortal Classic link or hand JSON", "ja": "Mortal Classicのリンク・局ごとのJSON"},

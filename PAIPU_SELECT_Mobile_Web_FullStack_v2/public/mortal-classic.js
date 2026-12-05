@@ -5,7 +5,7 @@
  const missing='Classic 결과에서 국별 패보 JSON을 찾지 못했습니다.';
  const bad='국별 패보 JSON이 잘렸거나 형식이 올바르지 않습니다.';
  const tooBig='모탈 결과 파일이 너무 큽니다.';
- const unreadable='이 Classic 주소의 HTML을 브라우저에서 읽을 수 없습니다. Classic의 국별 JSON을 이 칸에 붙여넣거나 저장한 결과 HTML을 열어 주세요.';
+ const unreadable='이 브라우저에서 결과를 직접 읽지 못했습니다.';
  const published='https://mjai.ekyu.moe', archive='https://gh.ekyu.moe';
  function url(value){
   if(typeof value!=='string'||value.length>2048)return null;
@@ -17,8 +17,11 @@
    if(!urls||urls.length!==1)return null;
    candidate=urls[0].replace(/[)\],.。]+$/u,'');
   }
+  candidate=candidate.replace(/[)\],.。〉》」』]+$/u,'');
   try{u=new URL(candidate);}catch{return null;}
-  if(u.username||u.password||u.search)return null;
+  if(u.username||u.password)return null;
+  // A share sheet may add tracking. Never send those values or treat a data/URL parameter as a report.
+  for(const key of u.searchParams.keys())if(!/^(?:utm_[a-z_]+|fbclid|gclid|ref_src|ref_url)$/i.test(key))return null;
   const match=u.origin===published?/^\/report\/[0-9a-f]{16}\.html$/:
               u.origin===archive?/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.html$/:null;
   return match?.test(u.pathname)?u.origin+u.pathname:null;
@@ -95,8 +98,15 @@
  }
  let last=null,active=null;
  async function fetchHtml(link,transport){
+  const abort=new AbortController();
+  const timer=setTimeout(()=>abort.abort(),18000);
+  try{return await readResponse(link,transport,abort.signal);}
+  catch(e){if(abort.signal.aborted)throw Error('모탈 서버의 응답 시간이 초과되었습니다.');throw e;}
+  finally{clearTimeout(timer);}
+ }
+ async function readResponse(link,transport,signal){
   let response;
-  try {response=await transport(link,{mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(18000)});}
+  try {response=await transport(link,{mode:'cors',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal});}
   catch{throw Error(unreadable);}
   if(!response.ok||response.type==='opaque'||response.headers.get('cf-mitigated')==='challenge'){
    const err=Error([404,410].includes(response.status)?'모탈 결과가 만료되었거나 찾을 수 없습니다.':unreadable);

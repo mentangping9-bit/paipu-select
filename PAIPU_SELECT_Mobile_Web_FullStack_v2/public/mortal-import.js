@@ -139,12 +139,14 @@
   return record;
  }
  function onPaste(input,load){
-  let timer;
-  const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>{
+  let timer,lastAuto='';
+  const schedule=(delay=0)=>{clearTimeout(timer);timer=setTimeout(()=>{
    const value=input.value.trim();
+   if(!value||lastAuto===value)return;
    if(!editorPattern.test(value)&&!classic.probe(value)&&!classic.url(value)){try{reportUrl(value);}catch{return;}}
+   lastAuto=value;
    load();
-  },0);};
+  },delay);};
   input.addEventListener('paste',e=>{
    // Some browsers copy complete form controls as HTML even when the text only has headings.
    const html=e.clipboardData?.getData('text/html');
@@ -152,9 +154,19 @@
     try{const data=classic.fromHTML(html);if(data){e.preventDefault();input.value=JSON.stringify(data);}}
     catch{/* Keep the browser's ordinary plain-text paste. */}
    }
+   lastAuto='';
    schedule();
   });
-  input.addEventListener('input',e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')schedule();});
+  input.addEventListener('input',e=>{
+   const value=input.value.trim();
+   if(value!==lastAuto)lastAuto='';
+   if(!value||e.isComposing){clearTimeout(timer);return;}
+   if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop'){schedule();return;}
+   // Some mobile keyboards insert a clipboard suggestion as ordinary text, with no paste event.
+   // Only commit complete reports; never send a partially typed address or intermediate IME text.
+   if((!e.data||e.data.length>1||e.inputType==='insertReplacementText')&&
+      (classic.url(value)||(/^[{\[]/.test(value)&&/[}\]]$/.test(value)&&value.includes('"log"'))))schedule(120);
+  });
  }
  globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,verifyRecord,localRecord,unpackRecord,transferPrefix,maxBytes,onPaste});
 })();

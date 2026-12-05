@@ -12,7 +12,9 @@ Classic report URLs on the publisher's service and HTML archives on its public G
 domain. It extracts the per-hand JSON in textareas without rendering the HTML, running any
 scripts, or loading its frames. Expired reports and pages that don't allow cross-origin
 reads cannot be converted from a bare URL this way. The user can still paste Classic's own
-hand export. An operator-approved server reader, if available, can handle service report
+hand export. After an unreadable link, the form offers the exact original and can open the
+whole game saved with Classic's own 💾 button. A keyboard that inserts clipboard suggestions
+as plain input can also trigger the link import without an extra tap. An operator-approved server reader, if available, can handle service report
 URLs directly. A rejected request does not trigger a retry on another path.
 
 ## KillerDucky result IDs and local replay links

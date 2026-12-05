@@ -61,7 +61,8 @@ brand.addEventListener('pointerdown',event=>{if(event.button!==0)return;cancelHo
 for(const event of ['pointerup','pointercancel','pointerleave'])brand.addEventListener(event,cancelHold);
 brand.addEventListener('contextmenu',event=>event.preventDefault());
 function alertError(message){const el=$('errorBox');el.textContent=message;el.hidden=false;}
-function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;}
+function clearClassicRecovery(){$('classicRecovery').hidden=true;$('classicOriginal').removeAttribute('href');}
+function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;clearClassicRecovery();}
 let toastTimer=0;
 function toast(message){const el=$('toast');el.textContent=t(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500);}
 const inputTitles={url:'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
@@ -178,6 +179,11 @@ async function loadFromMortal(){
    if(e.upstream)message+=' (Mortal HTTP '+e.upstream+')';
    if(e.retryAfter)message+=' '+t('{time} 후 다시 시도할 수 있습니다.',{time:t('{n}초',{n:e.retryAfter})});
    alertError(message);
+   const original=classic.url(value);
+   if(original){
+    $('classicOriginal').href=original;
+    $('classicRecovery').hidden=false;
+   }
   }
  }finally{
   mortalBusy=false;activeMortal='';updateMortalButton();
@@ -255,6 +261,8 @@ $('jsonDownloadBtn').onclick=saveJSON;
 $('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('file');$('convertUrlBtn').onclick=loadFromUrl;$('jsonInput').onchange=e=>readFile(e.target.files?.[0]);const zone=$('dropzone');zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('jsonInput').click();}};zone.ondragover=e=>{e.preventDefault();zone.classList.add('hover');};zone.ondragleave=()=>zone.classList.remove('hover');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('hover');readFile(e.dataTransfer?.files?.[0]);};
 $('mortalTab').onclick=()=>switchTab('mortal');
 $('mortalConvertBtn').onclick=loadFromMortal;
+$('classicSavedFile').onclick=()=>{const picker=$('jsonInput');picker.value='';picker.click();};
+$('mortalInput').addEventListener('input',()=>{if(!$('classicRecovery').hidden){clearClassicRecovery();$('errorBox').hidden=true;}});
 $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadFromMortal();}};
 mortal.onPaste($('mortalInput'),loadFromMortal);
 mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
