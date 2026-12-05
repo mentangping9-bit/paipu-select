@@ -2,6 +2,7 @@ const assert=require("node:assert/strict");
 const {gzipSync}=require("node:zlib");
 const original=require("./fixture.json");
 require("../public/converter.js");
+require("../public/mortal-classic.js");
 require("../public/mortal-import.js");
 const p=globalThis.PaipuMortal, parser=globalThis.NagaParser;
 const root="https://mjai.ekyu.moe", file="a1234567890bcdef.json", direct=root+"/report/"+file;
@@ -49,7 +50,7 @@ async function check(){
   const form=new EventTarget(),input=new EventTarget(),error={hidden:true},loc={};
   input.value=value;
   runInNewContext(home,{document:{getElementById:k=>({mortalHomeForm:form,mortalHomeInput:input,mortalHomeError:error})[k],documentElement:{dataset:{mortalRemote:permission}}},
-   window:new EventTarget(),location:{assign:u=>loc.url=u},PaipuMortal:p,PaipuI18n:{error:s=>s},URL,encodeURIComponent});
+   window:new EventTarget(),location:{assign:u=>loc.url=u},PaipuMortal:p,PaipuClassic:globalThis.PaipuClassic,PaipuI18n:{error:s=>s},URL,encodeURIComponent});
   form.dispatchEvent(new Event("submit",{cancelable:true}));return {loc,error};
  }
  const closed=homeForm(viewer,"paused");assert.equal(closed.loc.url,undefined);assert.equal(closed.error.hidden,false);

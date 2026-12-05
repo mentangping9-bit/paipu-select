@@ -1,6 +1,7 @@
 /* Read completed Mortal reports, by link without starting an analysis. */
 (() => {
  'use strict';
+ const classic=globalThis.PaipuClassic;
  const origin='https://mjai.ekyu.moe';
  const pathPattern=/^\/report\/[0-9a-f]{16}\.(?:json|html)$/;
  const invalidLink='모탈 분석 결과 링크를 붙여넣어 주세요.';
@@ -63,12 +64,32 @@
   return links.map(link=>verifyRecord(globalThis.NagaParser.parseUrlJSON(link)));
  }
  function localRecord(value){
-  if(value.length>maxBytes)throw Error(tooBig);
+  if(typeof value!=='string')return null;
+  value=value.trim();
+  if(value.length>classic.maxBytes)throw Error(tooBig);
   const editor=editorList(value);
   if(editor)return editor;
-  if(value[0]!=='{')return null;
-  let obj;try{obj=JSON.parse(value);}catch{throw Error(invalidReport);}
-  return obj&&'split_logs' in obj?parseReport(value):verifyRecord(obj);
+  if(!value||classic.url(value))return null;
+  if(value[0]==='<'){
+   const record=classic.fromHTML(value);
+   if(!record)throw Error(classic.missing);
+   return record;
+  }
+  if(value[0]==='{'||value[0]==='['){
+   let obj,parsed=false;try{obj=JSON.parse(value);parsed=true;}catch{}
+   if(parsed){
+    if(Array.isArray(obj)){
+     if(!obj.length||obj.length>120)throw Error(invalidReport);
+     const records=obj.map(verifyRecord);
+     if(records.reduce((n,r)=>n+r.log.length,0)>120)throw Error(tooBig);
+     return records;
+    }
+    return obj&&typeof obj==='object'&&'split_logs' in obj?parseReport(value):verifyRecord(obj);
+   }
+   const selected=classic.fromText(value);if(selected)return selected;
+   throw Error(invalidReport);
+  }
+  return classic.probe(value)?classic.fromText(value):null;
  }
  async function boundedText(stream,limit){
   if(!stream)throw Error(invalidReport);
@@ -121,11 +142,19 @@
   let timer;
   const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>{
    const value=input.value.trim();
-   if(!editorPattern.test(value)&&value[0]!=='{'){try{reportUrl(value);}catch{return;}}
+   if(!editorPattern.test(value)&&!classic.probe(value)&&!classic.url(value)){try{reportUrl(value);}catch{return;}}
    load();
   },0);};
-  input.addEventListener('paste',schedule);
+  input.addEventListener('paste',e=>{
+   // Some browsers copy complete form controls as HTML even when the text only has headings.
+   const html=e.clipboardData?.getData('text/html');
+   if(html&&html.length<=classic.maxBytes&&/<textarea\b/i.test(html)){
+    try{const data=classic.fromHTML(html);if(data){e.preventDefault();input.value=JSON.stringify(data);}}
+    catch{/* Keep the browser's ordinary plain-text paste. */}
+   }
+   schedule();
+  });
   input.addEventListener('input',e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop')schedule();});
  }
- globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,localRecord,unpackRecord,transferPrefix,maxBytes,onPaste});
+ globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,verifyRecord,localRecord,unpackRecord,transferPrefix,maxBytes,onPaste});
 })();

@@ -1,9 +1,24 @@
 # PAIPU SELECT application
 
-## Published reports and local replay links
+## Mortal Classic reports
+
+Paste a Classic result URL, an exported hand, or several hand JSON objects into the home
+form. Classic HTML exports can also be opened as files. All imported hands start selected;
+changing the selection regenerates the NAGA URLs. PAIPU never places a NAGA order.
+
+The published report at the URL is the source of the hands. The ordinary browser path
+reads the original HTML with CORS, no credentials, no redirects and no proxy. It accepts
+Classic report URLs on the publisher's service and HTML archives on its public GitHub Pages
+domain. It extracts the per-hand JSON in textareas without rendering the HTML, running any
+scripts, or loading its frames. Expired reports and pages that don't allow cross-origin
+reads cannot be converted from a bare URL this way. The user can still paste Classic's own
+hand export. An operator-approved server reader, if available, can handle service report
+URLs directly. A rejected request does not trigger a retry on another path.
+
+## KillerDucky result IDs and local replay links
 
 In production, a native paste of a valid KillerDucky link reached PAIPU, but
-the report host returned a Cloudflare challenge (HTTP 403). Direct Mortal
+the report host returned a Cloudflare challenge (HTTP 403). Server-side Mortal
 lookups are disabled by default, including after a restart. There is no retry
 loop and no analysis is submitted. A public report URL contains an ID; PAIPU
 cannot derive the tiles or scores from that ID.

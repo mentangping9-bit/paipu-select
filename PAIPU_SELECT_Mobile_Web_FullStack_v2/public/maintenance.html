@@ -15,17 +15,17 @@
     <label class="language-picker"><svg class="language-globe" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.5 7.5h15M4.5 16.5h15"/></svg><select id="languageSelect" aria-label="Language / 언어 / 言語"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option></select></label>
   </header>
   <img class="maintenance-mascot" src="./assets/mascot-apology.webp" alt="" width="768" height="512">
-  <h1>작혼 링크 조회가 잠시 중단되었습니다</h1>
-  <p data-mortal-paused>모탈 결과 링크의 자동 조회도 중단됐습니다. 패보가 담긴 천봉 URL은 바로 열 수 있습니다.</p>
+  <h1>모탈 Classic 패보 변환</h1>
+  <p>Classic 결과 주소나 국별 JSON을 붙여넣으세요. 읽어 온 국의 NAGA 제출용 URL을 바로 만듭니다.</p>
       <form id="mortalHomeForm" class="mortal-home-form">
-        <label for="mortalHomeInput" class="field-label">패보 링크 붙여넣기</label>
-        <div class="url-entry"><textarea id="mortalHomeInput" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="5242880" placeholder="https://tenhou.net/5/#json=…"></textarea><button class="btn primary" type="submit">불러오기</button></div>
+        <label for="mortalHomeInput" class="field-label">모탈 Classic 링크 또는 국별 JSON</label>
+        <div class="url-entry"><textarea id="mortalHomeInput" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="16777216" placeholder="https://mjai.ekyu.moe/report/….html"></textarea><button class="btn primary" type="submit">불러오기</button></div>
         <p id="mortalHomeError" role="alert" class="error" hidden></p>
       </form>
-  <a class="linkbtn maintenance-import" href="./?source=mortal&amp;input=file">파일에서 열기</a>
-  <p data-mortal-paused><a class="linkbtn" href="https://mjai.akisin.app/en/guide" target="_blank" rel="noopener noreferrer">마작 AI 콤보에서 천봉 URL 복사하는 법</a></p>
+  <a class="linkbtn maintenance-import" href="./?source=mortal&amp;input=file">저장한 패보 파일 열기</a>
+  <p class="hint">작혼 공유 링크 조회는 현재 중단됐습니다.</p>
       <p class="maintenance-apology">이용에 불편을 드려 죄송합니다.</p>
 </main>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script>
 </body>
 </html>

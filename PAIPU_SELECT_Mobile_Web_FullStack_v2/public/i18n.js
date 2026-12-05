@@ -2,6 +2,18 @@
 (() => {
 'use strict';
 const messages = {
+  "모탈 Classic 패보 변환": {"en": "Convert a Mortal Classic replay", "ja": "Mortal Classicの牌譜変換"},
+  "모탈 Classic 패보": {"en": "Mortal Classic replay", "ja": "Mortal Classicの牌譜"},
+  "모탈 Classic 링크 또는 국별 JSON": {"en": "Mortal Classic link or hand JSON", "ja": "Mortal Classicのリンク・局ごとのJSON"},
+  "Classic 결과 주소나 국별 JSON을 붙여넣으세요. 읽어 온 국의 NAGA 제출용 URL을 바로 만듭니다.": {"en": "Paste a Classic report link or the JSON for one or more hands. NAGA submission URLs appear as soon as the hands load.", "ja": "Classicの結果URLか局ごとのJSONを貼り付けてください。読み込みが終わるとNAGA提出用URLが表示されます。"},
+  "Classic 결과에서 국별 패보 JSON을 찾지 못했습니다.": {"en": "No hand JSON was found in this Classic report.", "ja": "このClassic結果には局ごとの牌譜JSONが見つかりません。"},
+  "국별 패보 JSON이 잘렸거나 형식이 올바르지 않습니다.": {"en": "The hand JSON is incomplete or invalid.", "ja": "局ごとの牌譜JSONが途中で切れているか、形式が正しくありません。"},
+  "이 Classic 주소의 HTML을 브라우저에서 읽을 수 없습니다. Classic의 국별 JSON을 이 칸에 붙여넣거나 저장한 결과 HTML을 열어 주세요.": {"en": "The browser could not read this Classic report URL. Paste the hand JSON from Classic here or open the saved HTML file.", "ja": "このブラウザーからClassicの結果URLを読み込めません。Classicの局ごとのJSONをこの欄に貼り付けるか、保存したHTMLを開いてください。"},
+  "작혼 공유 링크 조회는 현재 중단됐습니다.": {"en": "Mahjong Soul share-link lookup is currently paused.", "ja": "雀魂の共有リンクからの取得は現在停止しています。"},
+  "저장한 패보 파일 열기": {"en": "Open a saved replay", "ja": "保存した牌譜を開く"},
+  "패보 파일 선택": {"en": "Choose a replay file", "ja": "牌譜ファイルを選択"},
+  "패보 파일": {"en": "Replay file", "ja": "牌譜ファイル"},
+  "저장한 Classic 결과 HTML이나 패보 JSON을 열 수 있습니다. 파일은 이 브라우저 안에서 읽습니다.": {"en": "Open a saved Classic HTML report or replay JSON. Files stay in your browser.", "ja": "保存したClassicのHTMLや牌譜JSONを開けます。ファイルはブラウザー内で読み込みます。"},
   "모탈 결과 링크의 자동 조회도 중단됐습니다. 패보가 담긴 천봉 URL은 바로 열 수 있습니다.": {"en": "Mortal result links are also unavailable. Tenhou links containing replay data still open here.", "ja": "Mortalの結果リンクの自動取得も停止中です。牌譜データを含む天鳳URLはそのまま開けます。"},
   "패보 링크 붙여넣기": {"en": "Paste a replay link", "ja": "牌譜リンクを貼り付け"},
   "파일에서 열기": {"en": "Open a file", "ja": "ファイルから開く"},

@@ -19,15 +19,15 @@
     <p id="siteModeLoading" class="site-mode-loading" role="status">서버 상태를 확인하고 있습니다.</p>
     <section id="siteMaintenance" class="maintenance-card" aria-labelledby="siteMaintenanceTitle" hidden>
       <img class="maintenance-mascot" src="./assets/mascot-apology.webp" alt="" width="768" height="512">
-      <h1 id="siteMaintenanceTitle">작혼 링크 조회가 잠시 중단되었습니다</h1>
-      <p data-mortal-paused>모탈 결과 링크의 자동 조회도 중단됐습니다. 패보가 담긴 천봉 URL은 바로 열 수 있습니다.</p>
+      <h1 id="siteMaintenanceTitle">모탈 Classic 패보 변환</h1>
+      <p>Classic 결과 주소나 국별 JSON을 붙여넣으세요. 읽어 온 국의 NAGA 제출용 URL을 바로 만듭니다.</p>
       <form id="mortalHomeForm" class="mortal-home-form">
-        <label for="mortalHomeInput" class="field-label">패보 링크 붙여넣기</label>
-        <div class="url-entry"><textarea id="mortalHomeInput" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="5242880" placeholder="https://tenhou.net/5/#json=…"></textarea><button class="btn primary" type="submit">불러오기</button></div>
+        <label for="mortalHomeInput" class="field-label">모탈 Classic 링크 또는 국별 JSON</label>
+        <div class="url-entry"><textarea id="mortalHomeInput" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="16777216" placeholder="https://mjai.ekyu.moe/report/….html"></textarea><button class="btn primary" type="submit">불러오기</button></div>
         <p id="mortalHomeError" role="alert" class="error" hidden></p>
       </form>
-      <a class="linkbtn maintenance-import" href="./?source=mortal&amp;input=file">파일에서 열기</a>
-      <p data-mortal-paused><a class="linkbtn" href="https://mjai.akisin.app/en/guide" target="_blank" rel="noopener noreferrer">마작 AI 콤보에서 천봉 URL 복사하는 법</a></p>
+      <a class="linkbtn maintenance-import" href="./?source=mortal&amp;input=file">저장한 패보 파일 열기</a>
+      <p class="hint">작혼 공유 링크 조회는 현재 중단됐습니다.</p>
       <p class="maintenance-apology">이용에 불편을 드려 죄송합니다.</p>
     </section>
     <section id="servicePause" class="service-pause" aria-labelledby="servicePauseTitle" hidden>
@@ -58,7 +58,7 @@
         </ol>
         <p class="guide-note">최종 분석 신청과 NP 소모량 확인은 NAGA에서 직접 진행합니다.</p>
       </div>
-      <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">작혼 링크</button><button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button><button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">JSON 파일</button></div>
+      <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">작혼 링크</button><button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button><button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">패보 파일</button></div>
       <p id="serverStatus" class="hint" role="status" aria-live="polite" hidden></p>
       <div id="urlMode" class="input-content"><label for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
@@ -149,12 +149,11 @@
       <div id="backendInfo" class="notice" hidden><strong>연결 오류</strong><p id="backendDetail"></p></div>
       </div>
       <div id="mortalMode" class="input-content" role="tabpanel" aria-labelledby="mortalTab" hidden>
-        <label for="mortalInput" class="field-label">모탈 결과 링크 또는 천봉 URL 목록</label>
-        <div class="url-entry"><textarea id="mortalInput" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https://mjai.ekyu.moe/killerducky/?data=…"></textarea><button type="button" id="mortalConvertBtn" class="btn primary">불러오기</button></div>
-        <p class="hint" data-mortal-paused>현재 PAIPU에서 모탈 결과 링크를 직접 조회할 수 없습니다.</p>
-        <p class="hint">천봉 URL 한 개 또는 여러 개를 붙여넣으면 국 목록이 열립니다.</p>
+        <label for="mortalInput" class="field-label">모탈 Classic 링크 또는 국별 JSON</label>
+        <div class="url-entry"><textarea id="mortalInput" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https://mjai.ekyu.moe/report/….html"></textarea><button type="button" id="mortalConvertBtn" class="btn primary">불러오기</button></div>
+        <p class="hint">Classic 결과 주소나 국별 JSON을 붙여넣으세요. 읽어 온 국의 NAGA 제출용 URL을 바로 만듭니다.</p>
       </div>
-      <div id="fileMode" class="input-content" role="tabpanel" aria-labelledby="fileTab" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>JSON 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.json / .txt / 천봉 URL 목록</span></label><input id="jsonInput" type="file" accept=".json,.txt,.jsonl,application/json,text/plain" hidden><p class="hint">천봉 형식 패보와 모탈 결과 JSON을 불러올 수 있습니다. 파일은 브라우저에서 처리합니다.</p></div>
+      <div id="fileMode" class="input-content" role="tabpanel" aria-labelledby="fileTab" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>패보 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.html / .json / .txt</span></label><input id="jsonInput" type="file" accept=".html,.htm,.json,.txt,.jsonl,text/html,application/json,text/plain" hidden><p class="hint">저장한 Classic 결과 HTML이나 패보 JSON을 열 수 있습니다. 파일은 이 브라우저 안에서 읽습니다.</p></div>
       <div id="errorBox" class="error" role="alert" hidden></div>
     </section>
     <section class="panel" id="roundPanel" hidden>
@@ -185,6 +184,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
 </body>
 </html>
