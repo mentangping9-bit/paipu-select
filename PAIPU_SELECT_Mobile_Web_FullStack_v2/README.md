@@ -6,17 +6,20 @@ Paste a Classic result URL, an exported hand, or several hand JSON objects into 
 form. Classic HTML exports can also be opened as files. All imported hands start selected;
 changing the selection regenerates the NAGA URLs. PAIPU never places a NAGA order.
 
-PAIPU's backend reads published Classic HTML on `mjai.ekyu.moe` and returns the replay
-embedded in its per-hand JSON textareas. HTML archives on the publisher's public GitHub
-Pages domain are read in the browser when the archive permits cross-origin requests.
-The readers treat HTML as text and stop on a publisher refusal. After an unreadable link,
-the form offers the original and can open the report saved with Classic's 💾 button.
+After a Classic link cannot be read, open the original and save the HTML with Classic's 💾
+button. Open that file using the importer's recovery action. The round picker offers to
+save the replay with its original link in that browser. The same link then opens on paste,
+including during maintenance. This also works with a Classic transfer link that includes
+the replay and its source ID in the URL fragment. The fragment stays in the browser.
+
+HTML archives on the publisher's public GitHub Pages domain load in the browser when the
+archive permits cross-origin requests.
 
 ## KillerDucky result IDs and local replay links
 
 In production, a native paste of a valid KillerDucky link reached PAIPU, but
-the report host returned a Cloudflare challenge (HTTP 403). Server-side KillerDucky
-lookups are disabled by default, including after a restart. There is no retry
+the report host returned a Cloudflare challenge (HTTP 403) for both KillerDucky and Classic.
+Server-side lookups are disabled by default, including after a restart. There is no retry
 loop and no analysis is submitted. A public report URL contains an ID; PAIPU
 cannot derive the tiles or scores from that ID.
 

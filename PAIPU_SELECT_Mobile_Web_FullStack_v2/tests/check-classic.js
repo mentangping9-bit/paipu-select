@@ -19,6 +19,14 @@ async function main(){
  assert.throws(()=>m.localRecord(jA+'\n{"log":['));
  assert.throws(()=>c.fromHTML(area(jA)+area('{"log":[')));
  assert.equal(c.fromHTML('<script>'+area(jA)+'</script>'),null);
+ const saved=new Map();
+ globalThis.localStorage={getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)};
+ assert.equal(m.readSavedClassic(published),null);
+ m.saveClassic(published,[a,b]);
+ assert.deepEqual(m.readSavedClassic(published),[a,b]);
+ assert.equal(m.readSavedClassic(archive),null);
+ delete globalThis.localStorage;
+ assert.equal(m.readSavedClassic(published),null);
  let calls=0;
  const fetchOne=async(u,options)=>{calls++;assert.equal(u,published);assert.equal(options.credentials,'omit');assert.equal(options.mode,'cors');assert.equal(options.redirect,'error');assert.equal(options.referrerPolicy,'no-referrer');return new Response(html,{headers:{'Content-Type':'text/html'}});};
  const [x,y]=await Promise.all([c.read(published,fetchOne),c.read(published+'#kyoku-0-1',fetchOne)]);

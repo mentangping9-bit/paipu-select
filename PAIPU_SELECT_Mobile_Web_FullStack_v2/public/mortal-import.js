@@ -10,6 +10,7 @@
  const maxBytes=5*1024*1024;
  const transferMaxBytes=256*1024;
  const transferPrefix='#mortal=';
+ const savedPrefix='paipu:classic:';
  const editorPattern=/^https?:\/\/tenhou\.net\/[56]\/[^\s#]*#json=/i;
  let recent=null;
  function reportUrl(value){
@@ -117,6 +118,15 @@
   if(payload[0]==='g')stream=stream.pipeThrough(new DecompressionStream('gzip'));
   return verifyRecord(JSON.parse(await boundedText(stream,transferMaxBytes)));
  }
+ function readSavedClassic(url){
+  try{
+   const text=localStorage.getItem(savedPrefix+url);
+   return text?localRecord(text):null;
+  }catch{return null;}
+ }
+ function saveClassic(url,record){
+  localStorage.setItem(savedPrefix+url,JSON.stringify(record));
+ }
  // Saved PC bookmarks use unpackRecord; link input uses only our own API.
  async function readReport(value,request=globalThis.PaipuBackend.request){
   const url=reportUrl(value);
@@ -168,5 +178,5 @@
       (classic.url(value)||(/^[{\[]/.test(value)&&/[}\]]$/.test(value)&&value.includes('"log"'))))schedule(120);
   });
  }
- globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,verifyRecord,localRecord,unpackRecord,transferPrefix,maxBytes,onPaste});
+ globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,verifyRecord,localRecord,unpackRecord,readSavedClassic,saveClassic,transferPrefix,maxBytes,onPaste});
 })();

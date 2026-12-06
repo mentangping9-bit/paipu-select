@@ -83,8 +83,43 @@ function normalizeRecord(v){if(typeof v==='string'){try{return JSON.parse(v);}ca
  if(v&&typeof v==='object'){for(const prop of ['tenhou','result','data','json','record','payload']){if(v[prop]&&typeof v[prop]==='object'&&Array.isArray(v[prop].log))return v[prop];}return v;}
  throw new Error(t('서버 응답에 천봉 JSON이 없습니다.'));}
 let instantOutput=false;
-function importData(data,title,instant=false){try{const source=typeof data==='string'?data:JSON.stringify(normalizeRecord(data));const res=parser.parseText(source);if(!res.length)throw Error(t('대국 기록을 찾지 못했습니다.'));rounds=res;latestFile=title;instantOutput=instant;chosen=new Set(instant?rounds.map(r=>r.id):[]);$('inputPanel').hidden=false;$('roundPanel').hidden=false;$('resultPanel').hidden=true;$('matchTitle').textContent=t(title);$('totalRounds').textContent=String(rounds.length);let dataObj;try{dataObj=typeof data==='string'?JSON.parse(data):normalizeRecord(data);}catch{dataObj={};}const name=Array.isArray(dataObj)?dataObj[0]?.name:dataObj?.name;$('matchNames').textContent=Array.isArray(name)?name.join(' · '):'';$('errorBox').hidden=true;renderRounds();if(instant)buildOutput(false);$(instant&&rounds.length===1?'resultPanel':'roundPanel').scrollIntoView({behavior:'smooth',block:'start'});}
- catch(err){alertError(t('패보를 해석하지 못했습니다: ')+i18n.error(err.message));}}
+let classicToSave=null;
+function importData(data,title,instant=false){
+ classicToSave=null;
+ $('classicSaveBtn').hidden=true;
+ try{
+  const source=typeof data==='string'?data:JSON.stringify(normalizeRecord(data));
+  const parsed=parser.parseText(source);
+  if(!parsed.length)throw Error(t('대국 기록을 찾지 못했습니다.'));
+  rounds=parsed;
+  latestFile=title;
+  instantOutput=instant;
+  chosen=new Set(instant?rounds.map(r=>r.id):[]);
+  $('inputPanel').hidden=false;
+  $('roundPanel').hidden=false;
+  $('resultPanel').hidden=true;
+  $('matchTitle').textContent=t(title);
+  $('totalRounds').textContent=String(rounds.length);
+  let dataObj;
+  try{dataObj=typeof data==='string'?JSON.parse(data):normalizeRecord(data);}catch{dataObj={};}
+  const name=Array.isArray(dataObj)?dataObj[0]?.name:dataObj?.name;
+  $('matchNames').textContent=Array.isArray(name)?name.join(' · '):'';
+  $('errorBox').hidden=true;
+  renderRounds();
+  if(instant)buildOutput(false);
+  $(instant&&rounds.length===1?'resultPanel':'roundPanel').scrollIntoView({behavior:'smooth',block:'start'});
+  return true;
+ }catch(err){
+  alertError(t('패보를 해석하지 못했습니다: ')+i18n.error(err.message));
+  return false;
+ }
+}
+function importClassic(data,original,title='모탈 Classic 패보'){
+ if(importData(data,title,true)&&original){
+  classicToSave={original,data};
+  $('classicSaveBtn').hidden=false;
+ }
+}
 function humanResult(str){if(str==='和了')return t('화료');if(str==='流局')return t('유국');if(str==='不明')return t('종료 기록 불명');return str||t('결과 미상');}
 function renderRounds(){
  const box=$('roundList');box.replaceChildren();
@@ -107,13 +142,13 @@ function selectionChanged(){
 function setChosen(predicate){chosen=new Set(rounds.filter(predicate).map(v=>v.id));selectionChanged();}
 $('anonymousCheck').addEventListener('change',()=>{if(instantOutput&&chosen.size)buildOutput(false);});
 function buildOutput(scroll=true){if(chosen.size===0)return;$('copyCheckInput').value='';$('copyCheckStatus').textContent='';let output=parser.urlsForSelection(rounds,chosen,$('anonymousCheck').checked);$('outputArea').value=output;updateTextView(output);$('roundPanel').hidden=false;$('resultPanel').hidden=false;$('resultSummary').textContent=t('✓ 선택한 {n}개 국의 URL을 만들었습니다.',{n:chosen.size});const selected=rounds.filter(v=>chosen.has(v.id));const incomplete=selected.filter(v=>v.incompleteWin).length;const recovered=selected.filter(v=>v.recoveredWin&&!v.incompleteWin).length;const notes=[];if(recovered)notes.push(t('{n}개 국의 타점을 원본 점수 증감에서 복원했습니다. 원본에 없는 부수·판수·역은 추가하지 않았습니다.',{n:recovered}));if(incomplete)notes.push(t("{n}개 국은 원본의 점수 정보가 부족하거나 특수 정산을 확정할 수 없어 종료 기록을 '不明'으로 표기했습니다.",{n:incomplete}));$('convertWarnings').hidden=!notes.length;$('convertWarnings').textContent=notes.join(' ');if(scroll!==false)$('resultPanel').scrollIntoView({behavior:'smooth',block:'start'});}
-async function readFile(f){
+async function readFile(f,original=null){
  clearError();if(!f)return;
  const html=/\.html?$/i.test(f.name)||f.type==='text/html';
  if(f.size>(html?classic.maxBytes:parser.MAX_BYTES)){alertError(t(html?'모탈 결과 파일이 너무 큽니다.':'파일 크기는 10MB 이하여야 합니다.'));return;}
  try{
   const txt=await f.text();
-  if(html){const data=classic.fromHTML(txt);if(!data)throw Error(classic.missing);importData(data,f.name,true);}
+  if(html){const data=classic.fromHTML(txt);if(!data)throw Error(classic.missing);importClassic(data,original,f.name);}
   else importData(txt,f.name);
  }catch(e){alertError(t('파일을 읽는 중 오류: ')+i18n.error(e.message));}
 }
@@ -162,6 +197,8 @@ async function loadFromMortal(){
   const local=mortal.localRecord(value);
   if(local){const instant=!/^https?:/i.test(value);importData(local,instant?'모탈 Classic 패보':'천봉 URL 패보',instant);return;}
   const classicUrl=classic.url(value);
+  const saved=classicUrl&&mortal.readSavedClassic(classicUrl);
+  if(saved){importData(saved,'모탈 Classic 패보',true);return;}
   const source=classicUrl||mortal.reportUrl(value);
   let record;
   if(new URL(source).origin==='https://mjai.ekyu.moe'){
@@ -259,10 +296,19 @@ function saveOutput(){const url=URL.createObjectURL(new Blob([$('outputArea').va
 window.addEventListener('pagehide',()=>{$('operatorKeyInput').value='';});
 $('nagaBtn').onclick=openNaga;
 $('jsonDownloadBtn').onclick=saveJSON;
-$('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('file');$('convertUrlBtn').onclick=loadFromUrl;$('jsonInput').onchange=e=>readFile(e.target.files?.[0]);const zone=$('dropzone');zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('jsonInput').click();}};zone.ondragover=e=>{e.preventDefault();zone.classList.add('hover');};zone.ondragleave=()=>zone.classList.remove('hover');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('hover');readFile(e.dataTransfer?.files?.[0]);};
+$('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('file');$('convertUrlBtn').onclick=loadFromUrl;const zone=$('dropzone');zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('jsonInput').click();}};zone.ondragover=e=>{e.preventDefault();zone.classList.add('hover');};zone.ondragleave=()=>zone.classList.remove('hover');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('hover');readFile(e.dataTransfer?.files?.[0]);};
+$('jsonInput').onchange=e=>readFile(e.target.files?.[0],$('classicOriginal').getAttribute('href'));
 $('mortalTab').onclick=()=>switchTab('mortal');
 $('mortalConvertBtn').onclick=loadFromMortal;
 $('classicSavedFile').onclick=()=>{const picker=$('jsonInput');picker.value='';picker.click();};
+$('classicSaveBtn').onclick=()=>{
+ if(!classicToSave)return;
+ try{
+  mortal.saveClassic(classicToSave.original,classicToSave.data);
+  $('classicSaveBtn').hidden=true;
+  toast('저장했습니다. 같은 브라우저에서 원본 주소로 다시 열 수 있습니다.');
+ }catch{toast('이 브라우저에서 패보를 저장할 수 없습니다.');}
+};
 $('mortalInput').addEventListener('input',()=>{if(!$('classicRecovery').hidden){clearClassicRecovery();$('errorBox').hidden=true;}});
 $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadFromMortal();}};
 mortal.onPaste($('mortalInput'),loadFromMortal);
@@ -621,7 +667,16 @@ if (externalPaipu && /^[A-Za-z0-9_-]{12,160}$/.test(externalPaipu)) {
 }
 // Allow an external converter to link directly to this page with a Tenhou JSON URL in the hash.
 // Never auto-submit a NAGA request (NP charge).
-if(mortalOnly&&(location.hash.startsWith('#classic=')||location.hash.startsWith('#classic-data='))){
+const classicTransfer=mortalOnly&&/^#classic-replay=([a-f0-9]{16})\./.exec(location.hash);
+if(classicTransfer){
+ const fragment=location.hash;
+ history.replaceState(history.state,'',location.pathname+location.search);
+ const original='https://mjai.ekyu.moe/report/'+classicTransfer[1]+'.html';
+ $('mortalInput').value=original;
+ mortal.unpackRecord(mortal.transferPrefix+fragment.slice(classicTransfer[0].length))
+  .then(record=>{if(mode==='mortal'&&$('mortalInput').value===original)importClassic(record,original);})
+  .catch(()=>alertError(t('모탈 결과를 가져오지 못했습니다. 원본 JSON을 이용해 주세요.')));
+}else if(mortalOnly&&(location.hash.startsWith('#classic=')||location.hash.startsWith('#classic-data='))){
  const fragment=location.hash;history.replaceState(history.state,'',location.pathname+location.search);
  try{
   if(fragment.startsWith('#classic=')){

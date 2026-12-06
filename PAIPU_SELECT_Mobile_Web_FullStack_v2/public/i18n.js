@@ -2,6 +2,9 @@
 (() => {
 'use strict';
 const messages = {
+  "이 브라우저에 패보 저장": {"en":"Save replay in this browser","ja":"このブラウザーに牌譜を保存"},
+  "저장했습니다. 같은 브라우저에서 원본 주소로 다시 열 수 있습니다.": {"en":"Saved. Paste the original link in this browser to reopen it.","ja":"保存しました。このブラウザーで元のリンクを貼り付けると再度開けます。"},
+  "이 브라우저에서 패보를 저장할 수 없습니다.": {"en":"This browser could not save the replay.","ja":"このブラウザーでは牌譜を保存できません。"},
   "원본이 열리면 💾 버튼으로 전체 패보를 저장할 수 있습니다. 원본에도 ‘Not Found’가 뜨면 해당 주소에는 패보가 없습니다.": {"en":"If the original opens, use its 💾 button to save the whole game. If it says “Not Found”, there is no report at that address.","ja":"元の結果が開けたら、💾ボタンで全局をまとめて保存できます。「Not Found」と表示される場合、そのURLに牌譜はありません。"},
   "모탈 원본 열기": {"en":"Open original report","ja":"Mortalの元の結果を開く"},
   "저장한 패보 열기": {"en":"Open saved replay","ja":"保存した牌譜を開く"},

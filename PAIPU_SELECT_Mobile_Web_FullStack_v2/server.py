@@ -67,10 +67,7 @@ replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else
                                    global_per_minute=PER_MINUTE,min_interval=MIN_INTERVAL)
 game_runtime = GameRuntime()
 game_connections = GameConnections()
-mortal_importer = MortalImporter(
-    enabled=os.getenv('PAIPU_MORTAL_IMPORT_APPROVED') == '1',
-    classic_enabled=True,
-)
+mortal_importer = MortalImporter(enabled=os.getenv('PAIPU_MORTAL_IMPORT_APPROVED') == '1')
 operator_replay_lock = threading.Lock()
 operator_limit_lock = threading.Lock()
 
@@ -696,7 +693,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.16.2',
+                                  'version': '3.16.3',
                                   'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
                                   # Use /api/service/status for the authoritative mode.

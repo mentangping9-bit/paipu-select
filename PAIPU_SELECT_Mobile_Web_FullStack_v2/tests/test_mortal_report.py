@@ -64,23 +64,6 @@ class MortalReports(unittest.TestCase):
             with self.assertRaises(m.MortalImportError) as err: service.load(FILE)
             self.assertEqual(err.exception.code,'MORTAL_IMPORT_PAUSED')
 
-    def test_classic_html_is_available_with_json_disabled(self):
-        calls = []
-
-        async def public(name):
-            calls.append(name)
-            return RECORD
-
-        classic = FILE.removesuffix('.json') + '.html'
-        service = m.MortalImporter(public, enabled=False, classic_enabled=True)
-        self.assertEqual(service.load(classic), RECORD)
-        self.assertEqual(service.load(classic), RECORD)
-        self.assertFalse(service.available())
-        with self.assertRaises(m.MortalImportError) as err:
-            service.load(FILE)
-        self.assertEqual(err.exception.code, 'MORTAL_IMPORT_PAUSED')
-        self.assertEqual(calls, [classic])
-
     def test_rejections_preserved_and_do_not_retarget(self):
         for status,code in [(301,'MORTAL_UPSTREAM_ERROR'),(403,'MORTAL_ACCESS_DENIED'),(404,'MORTAL_REPORT_NOT_FOUND'),(410,'MORTAL_REPORT_NOT_FOUND'),(429,'MORTAL_RATE_LIMIT'),(503,'MORTAL_UPSTREAM_ERROR')]:
             with self.subTest(status=status), self.assertRaises(m.MortalImportError) as e:
