@@ -161,17 +161,18 @@ async function loadFromMortal(){
   if(value.length>classic.maxBytes)throw Error('모탈 결과 파일이 너무 큽니다.');
   const local=mortal.localRecord(value);
   if(local){const instant=!/^https?:/i.test(value);importData(local,instant?'모탈 Classic 패보':'천봉 URL 패보',instant);return;}
-  if(classic.url(value)){
-   const canonical=classic.url(value);
-   const useApprovedServer=canonical.startsWith('https://mjai.ekyu.moe/report/')&&document.documentElement.dataset.mortalRemote==='ready';
-   const record=useApprovedServer?await mortal.readReport(canonical,backend.request):await classic.read(canonical);
-   if($('mortalInput').value.trim()===value&&mode==='mortal')importData(record,'모탈 Classic 패보',true);
-   return;
+  const classicUrl=classic.url(value);
+  const source=classicUrl||mortal.reportUrl(value);
+  let record;
+  if(new URL(source).origin==='https://mjai.ekyu.moe'){
+   if(backend.origin)await backend.ready();
+   record=await mortal.readReport(source,backend.request);
+  }else{
+   record=await classic.read(source);
   }
-  const source=mortal.reportUrl(value);
-  if(backend.origin)await backend.ready();
-  const record=await mortal.readReport(source,backend.request);
-  if($('mortalInput').value.trim()===value && mode==='mortal')importData(record,'모탈 분석 패보');
+  if($('mortalInput').value.trim()===value&&mode==='mortal'){
+   importData(record,classicUrl?'모탈 Classic 패보':'모탈 분석 패보',Boolean(classicUrl));
+  }
  }catch(e){
   if($('mortalInput').value.trim()===value && mode==='mortal'){
    if(e.code==='MORTAL_ACCESS_DENIED'||e.code==='MORTAL_IMPORT_PAUSED')document.documentElement.dataset.mortalRemote='paused';
@@ -193,8 +194,8 @@ async function loadFromMortal(){
 }
 async function loadFromUrl(){
  const raw=$('paipuInput').value.trim();
- let isMortal=false;
- try{isMortal=new URL(raw).hostname==='mjai.ekyu.moe';}catch{}
+ let isMortal=Boolean(classic.url(raw));
+ if(!isMortal){try{mortal.reportUrl(raw);isMortal=true;}catch{}}
  if(isMortal){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
  if(busy||Date.now()<retryUntil)return;
  clearError();let value;

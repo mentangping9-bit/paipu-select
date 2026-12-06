@@ -191,8 +191,9 @@ async def download_report(filename):
 
 class MortalImporter:
     """Reuse identical reads and honor upstream refusals; no polling or retries."""
-    def __init__(self, download=download_report, clock=time.monotonic, *, enabled=True):
+    def __init__(self, download=download_report, clock=time.monotonic, *, enabled=True, classic_enabled=False):
         self.enabled = enabled
+        self.classic_enabled = classic_enabled
         self.download, self.clock = download, clock
         self.lock = threading.Lock()
         self.cache = OrderedDict()
@@ -201,6 +202,7 @@ class MortalImporter:
         self.pause = None
 
     def available(self):
+        # The homepage uses this to decide whether to accept KillerDucky JSON links.
         with self.lock:
             return self.enabled and not (self.pause and self.pause[0] is None)
 
@@ -214,7 +216,7 @@ class MortalImporter:
                     del self.cache[key]
             if filename in self.cache:
                 return self.cache[filename][1]
-            if not self.enabled:
+            if not (self.enabled or (self.classic_enabled and filename.endswith('.html'))):
                 raise MortalImportError(503, 'MORTAL_IMPORT_PAUSED', '현재 PAIPU에서 모탈 결과 링크를 직접 조회할 수 없습니다.')
             if self.pause:
                 until, status, code, message, upstream = self.pause

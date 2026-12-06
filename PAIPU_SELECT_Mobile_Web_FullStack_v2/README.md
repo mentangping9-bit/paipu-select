@@ -6,21 +6,16 @@ Paste a Classic result URL, an exported hand, or several hand JSON objects into 
 form. Classic HTML exports can also be opened as files. All imported hands start selected;
 changing the selection regenerates the NAGA URLs. PAIPU never places a NAGA order.
 
-The published report at the URL is the source of the hands. The ordinary browser path
-reads the original HTML with CORS, no credentials, no redirects and no proxy. It accepts
-Classic report URLs on the publisher's service and HTML archives on its public GitHub Pages
-domain. It extracts the per-hand JSON in textareas without rendering the HTML, running any
-scripts, or loading its frames. Expired reports and pages that don't allow cross-origin
-reads cannot be converted from a bare URL this way. The user can still paste Classic's own
-hand export. After an unreadable link, the form offers the exact original and can open the
-whole game saved with Classic's own 💾 button. A keyboard that inserts clipboard suggestions
-as plain input can also trigger the link import without an extra tap. An operator-approved server reader, if available, can handle service report
-URLs directly. A rejected request does not trigger a retry on another path.
+PAIPU's backend reads published Classic HTML on `mjai.ekyu.moe` and returns the replay
+embedded in its per-hand JSON textareas. HTML archives on the publisher's public GitHub
+Pages domain are read in the browser when the archive permits cross-origin requests.
+The readers treat HTML as text and stop on a publisher refusal. After an unreadable link,
+the form offers the original and can open the report saved with Classic's 💾 button.
 
 ## KillerDucky result IDs and local replay links
 
 In production, a native paste of a valid KillerDucky link reached PAIPU, but
-the report host returned a Cloudflare challenge (HTTP 403). Server-side Mortal
+the report host returned a Cloudflare challenge (HTTP 403). Server-side KillerDucky
 lookups are disabled by default, including after a restart. There is no retry
 loop and no analysis is submitted. A public report URL contains an ID; PAIPU
 cannot derive the tiles or scores from that ID.
@@ -37,8 +32,8 @@ does not grant access at Mortal. The reader is limited to a public report file
 on the original host, omits credentials, follows no redirects, coalesces
 identical requests, caches valid replies for ten minutes and honors
 `Retry-After`. A fresh refusal stops outbound reads on that instance.
-`/api/health` returns `mortal_link_import_available` without making a request
-to the publisher. Leave the setting unset until access is agreed.
+`/api/health` returns `mortal_link_import_available` for KillerDucky JSON without
+making a request to the publisher. Leave the setting unset until access is agreed.
 
 A cooperating viewer can also send its *already loaded* Tenhou replay with
 `https://paipu-select.onrender.com/?source=mortal#json=` followed by
