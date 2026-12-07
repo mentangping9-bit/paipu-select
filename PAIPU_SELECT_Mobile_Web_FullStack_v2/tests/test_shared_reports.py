@@ -1,7 +1,13 @@
+import asyncio
+import json
+from pathlib import Path
+from urllib.parse import quote
+
 import pytest
 
+import shared_reports
 from miai_replay import from_miai_review
-from shared_reports import GOKUJAN, MIAI, ReportImportError, gokujan_data_url, report_location
+from shared_reports import GOKUJAN, MIAI, RICOCHET, ReportImportError, gokujan_data_url, report_location
 
 
 def test_shared_link_and_download_stay_on_the_named_public_report():
@@ -18,6 +24,27 @@ def test_shared_link_and_download_stay_on_the_named_public_report():
     for unsafe in ('//evil.example' + path, path.replace(task, 'b' * 16), path + '&other=value'):
         with pytest.raises(ValueError):
             gokujan_data_url({'data': {'jsonUrl': unsafe}}, task)
+
+
+def test_ricochet_guest_conversion_preserves_all_tenhou_hands(monkeypatch):
+    record = json.loads(Path(__file__).with_name('fixture.json').read_text())
+    replay = 'https://mahjongsoul.game.yo-star.com/kr/?paipu=public-match-example'
+    urls = ['https://tenhou.net/6/#json=' + quote(json.dumps(dict(record, log=[hand])))
+            for hand in record['log']]
+    calls = []
+
+    async def read(session, endpoint, provider, *, form):
+        calls.append((endpoint, form))
+        return json.dumps({'status': 1, 'data': [{'text': url} for url in urls]}).encode()
+
+    monkeypatch.setattr(shared_reports, 'read_response', read)
+    assert asyncio.run(shared_reports.download_report(RICOCHET, replay)) == record
+    assert calls == [(RICOCHET + '/api/naga/analyze_majsoul_step1',
+                      {'url': replay, 'game_index': '-1', 'id': '-1', 'ret_format': 'v2', 'src': 'mjs'})]
+    urls[0] = urls[0].replace('tenhou.net', 'other.example')
+    with pytest.raises(ReportImportError) as error:
+        asyncio.run(shared_reports.download_report(RICOCHET, replay))
+    assert error.value.status == 422
 
 
 def test_miai_turns_and_exact_score_rows_become_a_tenhou_record():

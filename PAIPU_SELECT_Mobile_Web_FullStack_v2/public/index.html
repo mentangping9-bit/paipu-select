@@ -67,7 +67,11 @@
       <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">작혼 링크</button><button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button><button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">패보 파일</button></div>
       <p id="serverStatus" class="hint" role="status" aria-live="polite" hidden></p>
       <div id="urlMode" class="input-content"><label id="replayInputLabel" for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" autocapitalize="off" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p id="replayInputHint" class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
-      <p id="privateFetchNotice" class="hint" role="status" hidden>새 작혼 패보 조회가 일시 중지됐습니다. 이전에 가져온 패보는 링크로 다시 열 수 있습니다.</p>
+      <div id="miaiGuide" class="miai-guide" hidden>
+        <a class="btn outline" href="https://riichi.miai.moe/" target="_blank" rel="noopener noreferrer">Miai 바로가기 ↗</a>
+        <p class="hint">Miai에서 작혼 공유 링크를 분석한 뒤, 결과 페이지 주소를 복사해 여기에 붙여넣으세요.</p>
+      </div>
+      <p id="privateFetchNotice" class="hint" hidden>작혼 공유 링크는 리코셰를 통해 불러옵니다.</p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
       <div class="notice" id="sharedSetup" hidden><strong>공용 조회 계정 설정</strong><p id="sharedSetupDetail"></p></div>
       <section class="auth-box operator-panel" id="authPanel" hidden>

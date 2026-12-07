@@ -1,4 +1,4 @@
-"""Import completed reports that their service makes accessible by link."""
+"""Import completed reports and shared replays from their providers."""
 import asyncio
 from collections import OrderedDict
 from html.parser import HTMLParser
@@ -7,7 +7,7 @@ import math
 import re
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import aiohttp
 
@@ -18,9 +18,10 @@ from mortal_report import MAX_REPLAY_BYTES, MortalImportError, extract_replay, r
 API_PATH = '/api/reports/import'
 GOKUJAN = 'https://gokujan.com'
 MIAI = 'https://riichi.miai.moe'
+RICOCHET = 'https://ricochet.cn'
 REPORT_PATHS = {GOKUJAN: re.compile(r'/review/([a-f0-9]{16})/?'),
                 MIAI: re.compile(r'/r/([a-f0-9]{20})/?')}
-PROVIDER_NAMES = {GOKUJAN: '고쿠잔', MIAI: 'Miai'}
+PROVIDER_NAMES = {GOKUJAN: '고쿠잔', MIAI: 'Miai', RICOCHET: '리코셰'}
 MAX_RESPONSE = 8 * 1024 * 1024
 MAX_PAGE = 96 * 1024
 USER_AGENT = 'PAIPU SELECT (+https://paipu-select.onrender.com/)'
@@ -61,8 +62,9 @@ class MiaiProtocol(HTMLParser):
                 self.version = version
 
 
-async def read_response(session, url, provider, *, limit=MAX_RESPONSE, headers=None):
-    async with session.get(url, allow_redirects=False, headers=headers) as response:
+async def read_response(session, url, provider, *, limit=MAX_RESPONSE, headers=None, form=None):
+    method = 'GET' if form is None else 'POST'
+    async with session.request(method, url, allow_redirects=False, headers=headers, data=form) as response:
         if response.status == 429:
             raise ReportImportError(429, f'{provider} 조회 한도에 도달했습니다.',
                                     wait=retry_after(response.headers.get('Retry-After')))
@@ -95,12 +97,40 @@ def gokujan_data_url(metadata, task_id):
     return f'{GOKUJAN}{path}?{url.query}'
 
 
+def ricochet_record(response):
+    hands = response.get('data') if isinstance(response, dict) and response.get('status') == 1 else None
+    if not isinstance(hands, list) or not 1 <= len(hands) <= 120:
+        raise ReportImportError(422, '리코셰에서 작혼 패보를 찾지 못했습니다. 공유 링크를 확인해 주세요.')
+    parts = []
+    for hand in hands:
+        link = hand['text']
+        if not isinstance(link, str):
+            raise ValueError('Invalid Tenhou editor URL')
+        url = urlsplit(link)
+        if ((url.scheme, url.netloc) not in (('https', 'tenhou.net'), ('http', 'tenhou.net')) or
+                url.path not in ('/5/', '/6/') or not url.fragment.startswith('json=')):
+            raise ValueError('Invalid Tenhou editor URL')
+        encoded = url.fragment.removeprefix('json=')
+        try:
+            part = json.loads(encoded)
+        except json.JSONDecodeError:
+            part = json.loads(unquote(encoded.split('&', 1)[0]))
+        parts.append(part)
+    return extract_replay({'split_logs': parts})
+
+
 async def download_report(origin, report_id):
     provider = PROVIDER_NAMES[origin]
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15, connect=5),
+        timeout = 25 if origin == RICOCHET else 15
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout, connect=5),
                 cookie_jar=aiohttp.DummyCookieJar(), trust_env=False, auto_decompress=False,
                 headers={'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity'}) as session:
+            if origin == RICOCHET:
+                # The guest conversion endpoint returns the hands before any analysis order.
+                fields = {'url': report_id, 'game_index': '-1', 'id': '-1', 'ret_format': 'v2', 'src': 'mjs'}
+                raw = await read_response(session, f'{origin}/api/naga/analyze_majsoul_step1', provider, form=fields)
+                return ricochet_record(json.loads(raw))
             if origin == GOKUJAN:
                 metadata = json.loads(await read_response(session, f'{origin}/api/v2/tasks/{report_id}/result', provider,
                                                          limit=MAX_PAGE))
@@ -138,7 +168,13 @@ class SharedReportImporter:
         self.cache = OrderedDict()
 
     def load(self, link):
-        origin, report_id = key = report_location(link)
+        return self._load(*report_location(link))
+
+    def load_majsoul(self, normalized_url):
+        return self._load(RICOCHET, normalized_url)
+
+    def _load(self, origin, report_id):
+        key = (origin, report_id)
         with self.lock:
             now = self.clock()
             cached = self.cache.get(key)

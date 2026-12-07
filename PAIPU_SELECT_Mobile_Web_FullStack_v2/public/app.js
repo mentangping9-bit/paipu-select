@@ -51,7 +51,7 @@ function showMaintenance(enabled){
  if(privateAccess){
   document.body.dataset.siteMode='operation';
   $('siteMaintenance').hidden=true;
-  $('privateFetchNotice').hidden=!majsoulMode||!enabled;
+  $('privateFetchNotice').hidden=!majsoulMode;
   return;
  }
  document.body.dataset.siteMode=enabled?'maintenance':'operation';
@@ -208,7 +208,7 @@ async function replayResponse(response){
  const data=await response.json().catch(()=>({}));
  if(!response.ok){
   if(data.code==='ACCESS_REQUIRED')location.replace('/');
-   if(data.code==='SERVICE_MAINTENANCE')showMaintenance(true);
+  if(data.code==='SERVICE_MAINTENANCE')showMaintenance(true);
   if(response.status===429||response.status===503)setReplayCooldown(data,response);
   if(response.status===401)await refreshAuth();
   throw Error(apiError(data,response.status));
@@ -280,7 +280,8 @@ async function loadFromUrl(){
  busy=true;updateConvertButton();
  try{
   const health=await backend.ready();
-  const response=await fetch('/api/convert',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value}),signal:AbortSignal.timeout(health.replay_queue_enabled===false?110000:30000)});
+  const timeout=majsoulMode?35000:health.replay_queue_enabled===false?110000:30000;
+  const response=await fetch('/api/convert',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value}),signal:AbortSignal.timeout(timeout)});
   let data=await replayResponse(response);
   const deadline=Date.now()+35*60*1000;
   while(data.job){
@@ -362,10 +363,12 @@ function renderSharedReplayEntry(){
 }
 if (sharedMode){
  $('mortalTab').hidden=true;
+ $('miaiGuide').hidden=false;
  showMaintenance(false);
  renderSharedReplayEntry();
  switchTab('url');
 }
+if(majsoulMode)showMaintenance(false);
 if(sharedMode||majsoulMode){
  const input=$('paipuInput');
  let pasteTimer=0,lastPasted='';
@@ -719,7 +722,7 @@ async function detectKoreanProvider(){
     const data=await backend.ready();
     document.documentElement.dataset.mortalRemote=data.mortal_link_import_available===true?'ready':'paused';
     $('buildVersion').textContent=` · ${data.version||''} · ${(data.build_commit||'local').slice(0,7)}`;
-    if(mortalOnly||sharedMode)return;
+    if(mortalOnly||sharedMode||majsoulMode)return;
     koreanServerReady=data.kr_fetch_available===true;
     if(!koreanServerReady){$('backendDetail').textContent=t('패보 변환 라이브러리 로딩에 실패했습니다. 서버 설치 상태를 확인해 주세요.');$('backendInfo').hidden=false;}
     await refreshAuth();

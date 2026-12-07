@@ -85,7 +85,11 @@ body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){di
 .mortal-home-form textarea{width:100%;min-width:0;padding:12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px}
 .mortal-home-form .btn{min-height:46px}
 html[data-replay-scope="public"] .mark{touch-action:manipulation}
-html[data-replay-scope="majsoul"] .tabbar{display:none}
+html[data-replay-scope="majsoul"] :is(.tabbar,#servicePause){display:none!important}
+.miai-guide{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px}
+.miai-guide[hidden]{display:none}
+.miai-guide .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+.miai-guide .hint{margin:0}
 .access-form{display:grid;gap:.65rem;margin:0 0 24px;padding:14px 18px;max-width:390px;border:1px solid var(--line);border-radius:8px;text-align:start}
 .access-form .field-label{margin:0}
 .access-form[hidden]{display:none}

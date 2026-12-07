@@ -255,19 +255,15 @@ def test_private_session_expires_and_requires_the_same_password_config():
 def test_password_gates_majsoul_but_shared_reports_are_public(endpoint, monkeypatch):
     password = 'local entry test password'
     access = PrivateAccess(password_config(password))
-    outcome = {'log': ['replay from the official source']}
+    outcome = {'log': ['replay from the shared conversion service']}
     fetches = []
-    pool = SimpleNamespace(registry=True, fetch=lambda url, converter: fetches.append(url) or outcome)
-    admission = SimpleNamespace(run=lambda key, visitor, run: (run(), 'miss'),
-                                cached=lambda key, *, visitor: (outcome, 'DURABLE_HIT'))
     monkeypatch.setattr(server, 'PRIVATE_ACCESS', True)
     monkeypatch.setattr(server, 'private_access', access)
-    monkeypatch.setattr(server, 'service_pool', pool)
+    monkeypatch.setattr(server, 'service_pool', SimpleNamespace(registry=True))
     monkeypatch.setattr(server, 'service_mode', object())
-    monkeypatch.setattr(server, 'maintenance_enabled', lambda: False)
-    monkeypatch.setattr(server, 'replay_admission', admission)
-    monkeypatch.setattr(server, 'report_importer', SimpleNamespace(load=lambda url: outcome))
-    monkeypatch.setattr(server, 'REPLAY_QUEUE_ENABLED', False)
+    monkeypatch.setattr(server, 'maintenance_enabled', lambda: True)
+    monkeypatch.setattr(server, 'report_importer', SimpleNamespace(
+        load=lambda url: outcome, load_majsoul=lambda url: fetches.append(url) or outcome))
     monkeypatch.setattr(server, 'OPERATOR_KEY', KEY)
     monkeypatch.setenv('PUBLIC_HTTPS', '1')
 
@@ -304,14 +300,10 @@ def test_password_gates_majsoul_but_shared_reports_are_public(endpoint, monkeypa
     assert page_headers['X-Robots-Tag'] == 'noindex, nofollow'
     assert 'ricochet.cn' not in page_headers['Content-Security-Policy']
     assert request(endpoint, '/api/auth/accounts', {}, guest)[0] == 403
-    assert json.loads(request(endpoint, '/api/convert', {'url':URL}, guest)[2]) == outcome
-    assert fetches == [URL]
-    monkeypatch.setattr(server, 'maintenance_enabled', lambda: True)
+    assert request(endpoint, '/api/convert', report, guest)[0] == 400
     status, response_headers, payload = request(endpoint, '/api/convert', {'url':URL}, guest)
-    assert status == 200 and response_headers['X-Paipu-Cache'] == 'DURABLE_HIT'
+    assert status == 200 and response_headers['X-Paipu-Source'] == 'ricochet'
     assert json.loads(payload) == outcome and fetches == [URL]
-    admission.cached = lambda *args, **kwargs: (None, None)
-    assert request(endpoint, '/api/convert', {'url':URL}, guest)[0] == 503
     monkeypatch.setattr(server, 'private_access', PrivateAccess(''))
     assert request(endpoint, '/api/convert', {'url':URL}, guest)[0] == 401
     assert request(endpoint, '/api/access/login', {'password':password})[0] == 503
