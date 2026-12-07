@@ -84,6 +84,15 @@ body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){di
 .mortal-home-form .url-entry{grid-template-columns:minmax(0,1fr) auto}
 .mortal-home-form textarea{width:100%;min-width:0;padding:12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px}
 .mortal-home-form .btn{min-height:46px}
+.invite-form{display:grid;gap:.65rem;margin-top:1rem;text-align:start}
+.invite-form form,.invite-form #inviteLinkResult{display:grid;gap:.5rem}
+.invite-form input,.invite-form textarea{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px;background:#fff;color:inherit}
+.invite-form .btn{min-height:44px}
+.invite-form p{margin:0}
+.invite-list{margin:.25rem 0;padding:0;list-style:none}
+.invite-list li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.5rem 0;border-bottom:1px solid #efdfd8}
+.invite-list li span{overflow-wrap:anywhere}
+html[data-invite-only="true"] .service-notice{display:none}
 @media(max-width:420px){.tabbar .tab{padding-inline:12px}}
 .operator-mode-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:13px 14px;border:1px solid #e7dbcf;border-radius:9px;background:#fcf7ef}
 .operator-mode-card h3{font-size:14px;margin:0 0 6px}
