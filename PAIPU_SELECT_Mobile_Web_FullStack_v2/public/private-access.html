@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fffaf3">
+<link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+<title>PAIPU SELECT</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body class="maintenance-page">
+<main class="maintenance-card access-card">
+  <button id="accessBrand" class="access-brand" type="button" aria-label="PAIPU SELECT" aria-controls="accessForm" aria-expanded="false">
+    <img src="./assets/wordmark.svg?v=handdrawn-1" alt="" width="320" height="145">
+  </button>
+  <img class="maintenance-mascot" src="./assets/mascot.webp" alt="" width="720" height="480">
+  <form id="accessForm" class="access-form" method="post" action="/api/access/login" hidden>
+    <label for="accessPassword" class="field-label">입장 비밀번호</label>
+    <input id="accessPassword" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go" required>
+    <button id="accessEnter" class="btn primary" type="submit">입장하기</button>
+    <p id="accessError" class="error" role="alert" hidden></p>
+  </form>
+</main>
+<script src="./private-access.js"></script>
+</body>
+</html>

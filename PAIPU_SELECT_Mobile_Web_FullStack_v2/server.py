@@ -35,7 +35,7 @@ from replay_policy import (PER_MINUTE, MIN_INTERVAL, ACCOUNT_REST, CIRCUIT_REST,
 from game_runtime import GameRuntime
 from majsoul_client import GameConnections
 from mortal_report import API_PATH as MORTAL_IMPORT_PATH, MortalImporter, MortalImportError
-from invitations import InvitationAccess, SESSION_LIFETIME
+from private_access import AccessRateLimited, PrivateAccess, SESSION_LIFETIME
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -60,11 +60,12 @@ TTL = 2 * 60 * 60
 MAX_JSON = 12 * 1024 * 1024
 SESSION_LIMIT = 1500
 OPERATOR_KEY = os.getenv('PAIPU_OPERATOR_KEY', '')
-INVITE_ONLY = os.getenv('PAIPU_INVITE_ONLY') == '1'
-INVITE_COOKIE = 'ps_invited'
-INVITE_REQUIRED = {'code': 'INVITE_REQUIRED', 'error': '초대 링크로 입장해 주세요.'}
+PRIVATE_ACCESS = os.getenv('PAIPU_PRIVATE_ACCESS') == '1' or os.getenv('PAIPU_INVITE_ONLY') == '1'
+ACCESS_COOKIE = 'ps_access'
+ACCESS_REQUIRED = {'code': 'ACCESS_REQUIRED', 'error': '비밀번호를 입력하고 입장해 주세요.'}
+private_access = PrivateAccess(os.getenv('PAIPU_PRIVATE_ACCESS_SECRET', ''))
 STATIC_PATHS = {'/mortal-classic.js', '/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
-STATIC_PATHS.update({'/invite.js', '/operator-invites.js'})
+STATIC_PATHS.add('/private-access.js')
 VISITOR_COOKIE = 'ps_visitor'
 VISITOR_SIGNING_KEY = secrets.token_bytes(32)
 REPLAY_QUEUE_ENABLED = os.getenv('PAIPU_REPLAY_QUEUE_ENABLED', 'true').strip().lower() not in ('0', 'false', 'off')
@@ -72,7 +73,7 @@ replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else
                                    global_per_minute=PER_MINUTE,min_interval=MIN_INTERVAL)
 game_runtime = GameRuntime()
 game_connections = GameConnections()
-mortal_importer = MortalImporter(enabled=not INVITE_ONLY and os.getenv('PAIPU_MORTAL_IMPORT_APPROVED') == '1')
+mortal_importer = MortalImporter(enabled=not PRIVATE_ACCESS and os.getenv('PAIPU_MORTAL_IMPORT_APPROVED') == '1')
 operator_replay_lock = threading.Lock()
 operator_limit_lock = threading.Lock()
 
@@ -170,11 +171,9 @@ if isinstance(service_account.vault, SlotVault):
 else:
     service_pool = AccountPool([service_account] + [configure_service_account(slot) for slot in range(2, MAX_ACCOUNTS+1)
                                if os.getenv(f'PAIPU_SERVICE_EMAIL_{slot}')], load_control=True)
-invite_access = None
 if isinstance(service_pool.vault, PostgresVault):
     from replay_store import ReplayStore
     replay_admission.durable = ReplayStore(service_pool.vault)
-    invite_access = InvitationAccess(service_pool.vault)
 
 
 def maintenance_enabled():
@@ -499,7 +498,7 @@ class Handler(SimpleHTTPRequestHandler):
         return 'PAIPU SELECT'
 
     def _frontend_allowed(self):
-        return (not INVITE_ONLY and self.headers.get("Origin") == "https://paipu-select-web.onrender.com"
+        return (not PRIVATE_ACCESS and self.headers.get("Origin") == "https://paipu-select-web.onrender.com"
                 and urlsplit(self.path).path in ("/api/health", "/api/service/status", "/api/auth/status",
                                                 "/api/convert", "/api/convert/status", MORTAL_IMPORT_PATH))
 
@@ -532,7 +531,7 @@ class Handler(SimpleHTTPRequestHandler):
             policy = "default-src 'none'; img-src data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
         else:
             policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
-        if not INVITE_ONLY and urlsplit(self.path).path in ('/', '/index.html') and parse_qs(urlsplit(self.path).query).get('setup') != ['1']:
+        if not PRIVATE_ACCESS and urlsplit(self.path).path in ('/', '/index.html') and parse_qs(urlsplit(self.path).query).get('setup') != ['1']:
             policy = policy.replace("connect-src 'self';", "connect-src 'self' https://mjai.ekyu.moe/report/ https://gh.ekyu.moe;")
         self.send_header('Content-Security-Policy', policy)
         if os.getenv('PUBLIC_HTTPS') == '1':
@@ -568,8 +567,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _visitor(self):
-        if getattr(self, 'invite_id', None):
-            return 'invite-' + self.invite_id
+        if getattr(self, 'access_id', None):
+            return 'access-' + self.access_id
         cookie = SimpleCookie()
         try:
             cookie.load(self.headers.get('Cookie', ''))
@@ -644,57 +643,59 @@ class Handler(SimpleHTTPRequestHandler):
         return bool(32 <= len(OPERATOR_KEY) <= 128 and len(supplied) <= 128 and
                     secrets.compare_digest(supplied.encode('utf-8'), OPERATOR_KEY.encode('utf-8')))
 
-    def _invited(self):
-        if not INVITE_ONLY:
+    def _has_access(self):
+        if not PRIVATE_ACCESS:
             return True
-        if invite_access is None:
-            return False
         cookie = SimpleCookie()
         try:
             cookie.load(self.headers.get('Cookie', ''))
-            token = cookie[INVITE_COOKIE].value if INVITE_COOKIE in cookie else ''
-            self.invite_id = invite_access.session_id(token)
-        except (CookieError, ValueError, VaultUnavailable, VaultBusy, VaultCorrupt):
+            token = cookie[ACCESS_COOKIE].value if ACCESS_COOKIE in cookie else ''
+            self.access_id = private_access.session_id(token)
+        except (CookieError, ValueError):
             return False
-        return self.invite_id is not None
+        return self.access_id is not None
 
-    def _redeem_invitation(self, body):
-        if not INVITE_ONLY or invite_access is None:
-            return self.json_reply(503, {'error': '초대 입장이 아직 준비되지 않았습니다.'})
-        if self._invited():
+    def _log_in(self, body):
+        if not PRIVATE_ACCESS or not private_access.configured:
+            return self.json_reply(503, {'error': '입장이 아직 준비되지 않았습니다.'})
+        if self._has_access():
             return self.json_reply(200, {'ok': True})
-        token = invite_access.redeem(body.get('code'))
+        try:
+            token = private_access.log_in(body.get('password'))
+        except AccessRateLimited as limited:
+            return self.json_reply(429, {'error': f'{limited.retry_after}초 후 다시 시도해 주세요.'},
+                                   headers={'Retry-After': limited.retry_after})
         if not token:
-            return self.json_reply(403, {'error': '초대 링크가 만료되었거나 이미 사용됐습니다.'})
+            return self.json_reply(403, {'error': '비밀번호가 맞지 않습니다.'})
         secure = 'Secure; ' if os.getenv('PUBLIC_HTTPS') == '1' else ''
-        cookie = f'{INVITE_COOKIE}={token}; Path=/; HttpOnly; {secure}SameSite=Lax; Max-Age={SESSION_LIFETIME}'
+        cookie = f'{ACCESS_COOKIE}={token}; Path=/; HttpOnly; {secure}SameSite=Lax; Max-Age={SESSION_LIFETIME}'
         return self.json_reply(200, {'ok': True}, headers={'Set-Cookie': cookie})
 
     def _serve_index(self, query, *, send_body=True):
         params = parse_qs(query)
         setup = params.get('setup') == ['1']
         mortal = params.get('source') == ['mortal']
-        if INVITE_ONLY and not setup and not self._invited():
-            return self._serve_page('join.html', send_body=send_body)
-        page = 'maintenance.html' if not (INVITE_ONLY or setup or mortal) and maintenance_enabled() else 'index.html'
+        if PRIVATE_ACCESS and not setup and not self._has_access():
+            return self._serve_page('private-access.html', send_body=send_body)
+        page = 'maintenance.html' if not (PRIVATE_ACCESS or setup or mortal) and maintenance_enabled() else 'index.html'
         return self._serve_page(page, send_body=send_body)
 
     def _serve_page(self, page, *, send_body=True):
         html = (PUBLIC / page).read_text(encoding='utf-8')
-        if INVITE_ONLY:
-            html = html.replace('<html lang="ko"', '<html lang="ko" data-invite-only="true"', 1)
+        if PRIVATE_ACCESS:
+            html = html.replace('<html lang="ko"', '<html lang="ko" data-private-access="true"', 1)
         if mortal_importer.available():
             html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js',
                      'converter.js', 'mortal-classic.js', 'mortal-import.js', 'mortal-home.js', 'link-utils.js',
-                     'i18n.js', 'styles.css', 'invite.js', 'operator-invites.js'):
+                     'i18n.js', 'styles.css', 'private-access.js'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
         raw = html.encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(raw)))
-        self.send_header('Cache-Control', 'no-store, private' if INVITE_ONLY else 'no-store')
-        if INVITE_ONLY:
+        self.send_header('Cache-Control', 'no-store, private' if PRIVATE_ACCESS else 'no-store')
+        if PRIVATE_ACCESS:
             self.send_header('X-Robots-Tag', 'noindex, nofollow')
         self.end_headers()
         if send_body:
@@ -704,8 +705,6 @@ class Handler(SimpleHTTPRequestHandler):
         # HEAD must enforce the same public file boundary as GET.
         request_url = urlsplit(self.path)
         path = request_url.path
-        if path == '/join' and INVITE_ONLY:
-            return self._serve_page('join.html', send_body=False)
         if path in ('/', '/index.html'):
             return self._serve_index(request_url.query, send_body=False)
         if path not in STATIC_PATHS:
@@ -718,8 +717,6 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_HEAD()
 
     def do_GET(self):
-        if urlsplit(self.path).path == '/join' and INVITE_ONLY:
-            return self._serve_page('join.html')
         if urlsplit(self.path).path == '/api/service/status':
             if maintenance_enabled():
                 return self.json_reply(200, {'maintenance':True, 'paused':True, 'retry_after':0})
@@ -728,8 +725,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json_reply(503, {'code': 'SERVICE_STATUS_UNAVAILABLE'})
             return self.json_reply(200, data)
         if urlsplit(self.path).path == '/api/convert/status':
-            if not self._invited():
-                return self.json_reply(401, INVITE_REQUIRED)
+            if not self._has_access():
+                return self.json_reply(401, ACCESS_REQUIRED)
             if maintenance_enabled():
                 return self.json_reply(503, MAINTENANCE_ERROR)
             ticket = parse_qs(urlsplit(self.path).query).get('job', [''])[0]
@@ -745,8 +742,8 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.16.3',
-                                  'invite_only': INVITE_ONLY,
+                                  'version': '3.16.4',
+                                  'private_access': PRIVATE_ACCESS,
                                   'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
                                   # Use /api/service/status for the authoritative mode.
@@ -805,8 +802,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         action = urlsplit(self.path).path
-        if action in ('/api/convert', MORTAL_IMPORT_PATH) and not self._invited():
-            return self.json_reply(401, INVITE_REQUIRED)
+        if action in ('/api/convert', MORTAL_IMPORT_PATH) and not self._has_access():
+            return self.json_reply(401, ACCESS_REQUIRED)
         if action == '/api/convert' and maintenance_enabled():
             return self.json_reply(503, MAINTENANCE_ERROR)
         operator_action = action.startswith('/api/operator/')
@@ -824,13 +821,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(status, data, **kwargs)
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts',
                           '/api/operator/mode', '/api/operator/accounts/add', '/api/operator/accounts/delete',
-                          '/api/operator/replay-test', '/api/operator/replay-limits', '/api/operator/invites',
-                          '/api/invites/redeem', '/api/convert', MORTAL_IMPORT_PATH):
+                          '/api/operator/replay-test', '/api/operator/replay-limits',
+                          '/api/access/login', '/api/convert', MORTAL_IMPORT_PATH):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
             body = self._read_request()
-            if action == '/api/invites/redeem':
-                return self._redeem_invitation(body)
+            if action == '/api/access/login':
+                return self._log_in(body)
             if action == MORTAL_IMPORT_PATH:
                 try:
                     record = mortal_importer.load(body.get('report'))
@@ -845,18 +842,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if not managed or service_mode is None:
                     return self.json_reply(503, {'code':'OPERATOR_STORAGE_REQUIRED',
                         'error':'운영 설정을 변경하려면 암호화된 DB 저장소가 필요합니다.'})
-                if action == '/api/operator/invites':
-                    if not INVITE_ONLY or invite_access is None:
-                        return self.json_reply(503, {'error': '초대 전용 모드가 꺼져 있습니다.'})
-                    operation = body.get('action')
-                    if operation == 'issue':
-                        issued = invite_access.issue(body.get('label', ''))
-                        return self.json_reply(201, issued)
-                    if operation == 'revoke':
-                        invite_access.revoke(body.get('id'))
-                    elif operation != 'list':
-                        raise ValueError('초대 작업을 선택해 주세요.')
-                    return self.json_reply(200, {'invites': invite_access.list()})
                 if action == '/api/operator/replay-test':
                     status, data = operator_replay_test(body.get('url'))
                     headers = {'Retry-After': data['retry_after']} if data.get('retry_after') else None
@@ -1143,7 +1128,7 @@ if __name__ == '__main__':
     diagnostic_options = {}
     private_revision = os.getenv('PAIPU_PRIVATE_REPLAY_CHECK_ID', '')
     private_url = os.getenv('PAIPU_PRIVATE_REPLAY_CHECK_URL', '')
-    if (INVITE_ONLY and invite_access is not None and service_mode is not None
+    if (PRIVATE_ACCESS and isinstance(service_pool.vault, PostgresVault) and service_mode is not None
             and 32 <= len(OPERATOR_KEY) <= 128 and private_revision and private_url):
         diagnostic_options = dict(revision=private_revision, url=private_url,
                                   resume_private=lambda: service_mode.set(False))

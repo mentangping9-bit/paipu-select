@@ -1,8 +1,5 @@
 """Security boundaries tested locally, without contacting Yostar or sending mail."""
 import http.client
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
-from copy import deepcopy
 from http.server import ThreadingHTTPServer
 import json
 import socket
@@ -16,7 +13,7 @@ import pytest
 import regional_auth
 import server
 from service_account import ServiceAccount, AccountPool
-from invitations import InvitationAccess, INVITE_LIFETIME, SESSION_LIFETIME
+from private_access import ATTEMPT_LIMIT, ATTEMPT_WINDOW, SESSION_LIFETIME, AccessRateLimited, PrivateAccess, password_digest
 
 KEY = 'test-only-operator-key-with-32-or-more-characters'
 URL = 'https://game.mahjongsoul.com/?paipu=261020-f5be3e18-149e-4a08-9060-9d304e07f891_a460096575'
@@ -228,55 +225,42 @@ def test_maintenance_serves_notice_and_blocks_replay_before_admission(endpoint):
         assert b'operatorKeyInput' in request(endpoint, '/?setup=1')[2]
 
 
-class InvitationTestVault:
-    def __init__(self):
-        self.now = 1_800_000_000
-        self.record = {'version': 1}
-        self.lock = threading.Lock()
-
-    def protection_snapshot(self):
-        with self.lock:
-            return deepcopy(self.record), self.now
-
-    @contextmanager
-    def row_transaction(self, *, independent):
-        assert independent
-        with self.lock:
-            yield None, deepcopy(self.record)
-
-    def _write(self, connection, value):
-        self.record = deepcopy(value)
+def password_config(password):
+    salt, key = b's' * 16, b'k' * 32
+    return ':'.join((salt.hex(), password_digest(password, salt).hex(), key.hex()))
 
 
-def test_invitation_has_one_winner_and_independent_expirations():
-    vault = InvitationTestVault()
-    access = InvitationAccess(vault, lambda: vault.now)
-    invite = access.issue('첫 초대')
-    with ThreadPoolExecutor(max_workers=2) as worker:
-        tokens = list(worker.map(access.redeem, [invite['code'], invite['code']]))
-    assert tokens.count(None) == 1
-    token = next(token for token in tokens if token)
-    invite_id = access.session_id(token)
-    assert access.list() == [dict(id=invite_id, label='첫 초대', expires_at=vault.now+SESSION_LIFETIME, used=True)]
-    assert invite['code'] not in json.dumps(vault.record)
-    assert token not in json.dumps(vault.record)
-    unused = access.issue()['code']
-    vault.now += INVITE_LIFETIME
-    assert access.redeem(unused) is None
-    assert access.session_id(token) == invite_id
-    vault.now += SESSION_LIFETIME
+def test_private_session_expires_and_requires_the_same_password_config():
+    now = 1_800_000_000
+    password = 'fixture browser password'
+    config = password_config(password)
+    access = PrivateAccess(config, clock=lambda: now, monotonic=lambda: now)
+    assert access.log_in('wrong password') is None
+    token = access.log_in(password)
+    assert access.session_id(token)
+    assert PrivateAccess(config, clock=lambda: now).session_id(token)
+    assert PrivateAccess(password_config('new password'), clock=lambda: now).session_id(token) is None
+    assert access.session_id(token[:-1] + ('a' if token[-1] != 'a' else 'b')) is None
+    for _ in range(ATTEMPT_LIMIT - 2):
+        assert access.log_in('wrong password') is None
+    with pytest.raises(AccessRateLimited) as limited:
+        access.log_in(password)
+    assert limited.value.retry_after == ATTEMPT_WINDOW
+    now += ATTEMPT_WINDOW
+    assert access.log_in(password)
+    now += SESSION_LIFETIME - ATTEMPT_WINDOW
     assert access.session_id(token) is None
 
 
-def test_invitation_gates_original_site_and_conversion(endpoint, monkeypatch):
-    vault = InvitationTestVault()
-    access = InvitationAccess(vault, lambda: vault.now)
+def test_password_gates_original_site_and_conversion(endpoint, monkeypatch):
+    password = 'local entry test password'
+    access = PrivateAccess(password_config(password))
     outcome = {'log': ['replay from the official source']}
     fetches = []
     pool = SimpleNamespace(registry=True, fetch=lambda url, converter: fetches.append(url) or outcome)
     admission = SimpleNamespace(run=lambda key, visitor, run: (run(), 'miss'))
-    monkeypatch.setattr(server, 'INVITE_ONLY', True)
-    monkeypatch.setattr(server, 'invite_access', access)
+    monkeypatch.setattr(server, 'PRIVATE_ACCESS', True)
+    monkeypatch.setattr(server, 'private_access', access)
     monkeypatch.setattr(server, 'service_pool', pool)
     monkeypatch.setattr(server, 'service_mode', object())
     monkeypatch.setattr(server, 'maintenance_enabled', lambda: False)
@@ -285,34 +269,33 @@ def test_invitation_gates_original_site_and_conversion(endpoint, monkeypatch):
     monkeypatch.setattr(server, 'OPERATOR_KEY', KEY)
     monkeypatch.setenv('PUBLIC_HTTPS', '1')
 
-    for page in ('/', '/?source=mortal&input=file', '/index.html', '/join'):
+    for page in ('/', '/?source=mortal&input=file', '/index.html'):
         status, headers, body = request(endpoint, page)
-        assert status == 200 and b'inviteForm' in body and b'convertUrlBtn' not in body
+        assert status == 200 and b'id="accessBrand"' in body and b'id="accessForm"' in body
+        assert b'convertUrlBtn' not in body and password.encode() not in body
         assert headers['X-Robots-Tag'] == 'noindex, nofollow'
         assert headers['Cache-Control'] == 'no-store, private'
     assert b'operatorKeyInput' in request(endpoint, '/?setup=1')[2]
     assert request(endpoint, '/api/convert', {'url': URL})[0] == 401
     assert request(endpoint, '/api/convert/status?job=' + 'a'*32)[0] == 401
     assert request(endpoint, '/api/mortal/import', {'report':'example'})[0] == 401
-    assert request(endpoint, '/api/operator/invites', {'action':'issue'})[0] == 403
+    assert request(endpoint, '/api/invites/redeem', {'code':'a'*32})[0] == 404
+    assert request(endpoint, '/api/operator/invites', {'action':'issue'})[0] == 404
     assert not fetches
 
-    operator = {'X-Paipu-Operator-Key': KEY}
-    status, _, body = request(endpoint, '/api/operator/invites', {'action':'issue','label':'모바일'}, operator)
-    assert status == 201
-    code = json.loads(body)['code']
-    assert request(endpoint, '/join?preview=' + code)[0] == 200
-    assert request(endpoint, '/api/invites/redeem', {'code': code}, {'Origin':'https://wrong.example'})[0] == 400
-    status, headers, _ = request(endpoint, '/api/invites/redeem', {'code': code})
-    assert status == 200
+    assert request(endpoint, '/api/access/login', {'password':password}, {'Origin':'https://wrong.example'})[0] == 400
+    status, headers, _ = request(endpoint, '/api/access/login', {'password':'wrong password'})
+    assert status == 403 and 'Set-Cookie' not in headers
+    status, headers, body = request(endpoint, '/api/access/login', {'password':password})
+    assert status == 200 and json.loads(body) == {'ok': True}
     assert 'HttpOnly; Secure; SameSite=Lax' in headers['Set-Cookie']
-    assert request(endpoint, '/api/invites/redeem', {'code': code})[0] == 403
     guest = {'Cookie': headers['Set-Cookie'].split(';', 1)[0]}
     assert b'convertUrlBtn' in request(endpoint, '/', headers=guest)[2]
     assert 'ricochet.cn' not in request(endpoint, '/', headers=guest)[1]['Content-Security-Policy']
+    assert request(endpoint, '/api/auth/accounts', {}, guest)[0] == 403
     assert json.loads(request(endpoint, '/api/convert', {'url':URL}, guest)[2]) == outcome
     assert fetches == [URL]
-    invite_id = json.loads(request(endpoint, '/api/operator/invites', {'action':'list'}, operator)[2])['invites'][0]['id']
-    assert request(endpoint, '/api/operator/invites', {'action':'revoke','id':invite_id}, operator)[0] == 200
+    monkeypatch.setattr(server, 'private_access', PrivateAccess(''))
     assert request(endpoint, '/api/convert', {'url':URL}, guest)[0] == 401
-    assert b'inviteForm' in request(endpoint, '/', headers=guest)[2]
+    assert request(endpoint, '/api/access/login', {'password':password})[0] == 503
+    assert b'accessForm' in request(endpoint, '/', headers=guest)[2]
