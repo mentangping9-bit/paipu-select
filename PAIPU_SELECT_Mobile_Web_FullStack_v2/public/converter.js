@@ -15,9 +15,7 @@
     if (!/^https?:\/\/tenhou\.net\/(?:5|6)\//i.test(s)) return null;
     const hash = s.indexOf('#json=');
     if (hash < 0) throw new Error('천봉 URL에 #json= 데이터가 없습니다. 전적 ID 링크가 아닌 JSON 패보 URL이 필요합니다.');
-    const raw = s.slice(hash + 6);
-    try { return JSON.parse(raw); }
-    catch { return JSON.parse(decodeURIComponent(raw)); }
+    return parseUrlJSON(s);
   }
 
   function parseText(source) {
@@ -101,8 +99,11 @@
     if (i < 0) throw new Error('천봉 JSON URL이 아닙니다.');
     const encoded = url.slice(i + marker.length);
     // Both Tenhou's percent-encoded URL and older plain-JSON URLs are accepted.
-    try { return JSON.parse(decodeURIComponent(encoded)); }
-    catch (_) { return JSON.parse(encoded); }
+    try { return JSON.parse(encoded); }
+    catch (_) {
+      // Editors may append viewer settings after the percent-encoded JSON.
+      return JSON.parse(decodeURIComponent(encoded.split('&', 1)[0]));
+    }
   }
   function rewriteYaku(round) {
     const r = JSON.parse(JSON.stringify(round));

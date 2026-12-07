@@ -36,6 +36,7 @@ from game_runtime import GameRuntime
 from majsoul_client import GameConnections
 from mortal_report import API_PATH as MORTAL_IMPORT_PATH, MortalImporter, MortalImportError
 from private_access import AccessRateLimited, PrivateAccess, SESSION_LIFETIME
+from shared_reports import API_PATH as REPORT_IMPORT_PATH, ReportImportError, SharedReportImporter
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
@@ -74,6 +75,7 @@ replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else
 game_runtime = GameRuntime()
 game_connections = GameConnections()
 mortal_importer = MortalImporter(enabled=not PRIVATE_ACCESS and os.getenv('PAIPU_MORTAL_IMPORT_APPROVED') == '1')
+report_importer = SharedReportImporter()
 operator_replay_lock = threading.Lock()
 operator_limit_lock = threading.Lock()
 
@@ -802,7 +804,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         action = urlsplit(self.path).path
-        if action in ('/api/convert', MORTAL_IMPORT_PATH) and not self._has_access():
+        if action == REPORT_IMPORT_PATH and not PRIVATE_ACCESS:
+            return self.json_reply(404, {'error': '없는 API입니다.'})
+        if action in ('/api/convert', MORTAL_IMPORT_PATH, REPORT_IMPORT_PATH) and not self._has_access():
             return self.json_reply(401, ACCESS_REQUIRED)
         if action == '/api/convert' and maintenance_enabled():
             return self.json_reply(503, MAINTENANCE_ERROR)
@@ -822,12 +826,18 @@ class Handler(SimpleHTTPRequestHandler):
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts',
                           '/api/operator/mode', '/api/operator/accounts/add', '/api/operator/accounts/delete',
                           '/api/operator/replay-test', '/api/operator/replay-limits',
-                          '/api/access/login', '/api/convert', MORTAL_IMPORT_PATH):
+                          '/api/access/login', '/api/convert', MORTAL_IMPORT_PATH, REPORT_IMPORT_PATH):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
             body = self._read_request()
             if action == '/api/access/login':
                 return self._log_in(body)
+            if action == REPORT_IMPORT_PATH:
+                try:
+                    return self.json_reply(200, {'record': report_importer.load(body.get('url'))})
+                except ReportImportError as exc:
+                    headers = {'Retry-After': exc.wait} if exc.wait else None
+                    return self.json_reply(exc.status, {'error': str(exc)}, headers=headers)
             if action == MORTAL_IMPORT_PATH:
                 try:
                     record = mortal_importer.load(body.get('report'))

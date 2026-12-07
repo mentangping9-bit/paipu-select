@@ -12,9 +12,10 @@ let authSnapshot=null;
 let retryUntil=0, retryTimer=0;
 function updateConvertButton(){
  const btn=$('convertUrlBtn');
- const remaining=Math.max(0,Math.ceil((retryUntil-Date.now())/1000));
+ const current=$('paipuInput').value.trim();
+ const remaining=privateAccess&&(sharedReportLink(current)||isLocalReplay(current))?0:Math.max(0,Math.ceil((retryUntil-Date.now())/1000));
  btn.disabled=busy||remaining>0;
- if(busy){btn.textContent=t('작혼 패보를 가져오는 중…');return;}
+ if(busy){btn.textContent=t('패보를 가져오는 중…');return;}
  if(remaining){const time=remaining>=60?t('{n}분',{n:Math.ceil(remaining/60)}):t('{n}초',{n:remaining});btn.textContent=t('{time} 후 다시 시도',{time});return;}
  clearInterval(retryTimer);retryTimer=0;btn.textContent=t('불러오기');
 }
@@ -72,7 +73,7 @@ function clearClassicRecovery(){$('classicRecovery').hidden=true;$('classicOrigi
 function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;clearClassicRecovery();}
 let toastTimer=0;
 function toast(message){const el=$('toast');el.textContent=t(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500);}
-const inputTitles={url:'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
+const inputTitles={url:privateAccess?'패보 불러오기':'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
 function switchTab(to){
  mode=mortalOnly&&to==='url'?'mortal':to;
  clearError();
@@ -83,7 +84,7 @@ function switchTab(to){
   $(key+'Tab').setAttribute('aria-selected',String(active));
  }
  $('inputHeading').textContent=t(inputTitles[mode]);
- $('usageGuide').hidden=mode!=='url';
+ $('usageGuide').hidden=privateAccess||mode!=='url';
  renderServerState();
 }
 function normalizeRecord(v){if(typeof v==='string'){try{return JSON.parse(v);}catch{throw new Error(t('서버가 올바른 JSON을 반환하지 않았습니다.'));}}
@@ -163,6 +164,28 @@ function normalizedUrl(text) {
   return globalThis.MajsoulShare.extract(text);
 }
 function validUrl(text){try{normalizedUrl(text);return true;}catch{return false;}}
+const sharedReportLink=globalThis.MajsoulShare.sharedReport;
+const isLocalReplay=value=>/^(?:[\[{]|https?:\/\/tenhou\.net\/[56]\/[^\s#]*#json=)/i.test(value);
+function isMortalLink(value){
+ if(classic.url(value))return true;
+ try{mortal.reportUrl(value);return true;}catch{return false;}
+}
+
+async function loadSharedReport(url, original){
+ busy=true;clearError();updateConvertButton();
+ try{
+  const response=await fetch('/api/reports/import',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({url}),cache:'no-store',signal:AbortSignal.timeout(35000)});
+  const data=await response.json();
+  if(response.status===401){location.replace('/');return;}
+  if(!response.ok||!data.record)throw Error(data.error||'공유 결과를 불러오지 못했습니다.');
+  if(mode==='url'&&$('paipuInput').value.trim()===original){
+   importData(data.record,url.startsWith('https://gokujan.com/')?'고쿠잔 패보':'Miai 패보');
+  }
+ }catch(error){
+  if(mode==='url'&&$('paipuInput').value.trim()===original)alertError(i18n.error(error.message));
+ }finally{busy=false;updateConvertButton();}
+}
 
 let queueSnapshot=null;
 function renderQueue(data){
@@ -239,10 +262,14 @@ async function loadFromMortal(){
 }
 async function loadFromUrl(){
  const raw=$('paipuInput').value.trim();
- let isMortal=Boolean(classic.url(raw));
- if(!isMortal){try{mortal.reportUrl(raw);isMortal=true;}catch{}}
- if(isMortal){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
- if(busy||Date.now()<retryUntil)return;
+ if(busy)return;
+ if(privateAccess){
+  const shared=sharedReportLink(raw);
+  if(shared)return loadSharedReport(shared,raw);
+  if(isLocalReplay(raw)){clearError();return importData(raw,'천봉 패보');}
+ }
+ if(isMortalLink(raw)){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
+ if(Date.now()<retryUntil)return;
  clearError();let value;
  try{value=normalizedUrl(raw);}catch(e){alertError(i18n.error(e.message));return;}
  busy=true;updateConvertButton();
@@ -320,15 +347,24 @@ $('classicSaveBtn').onclick=()=>{
 $('mortalInput').addEventListener('input',()=>{if(!$('classicRecovery').hidden){clearClassicRecovery();$('errorBox').hidden=true;}});
 $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadFromMortal();}};
 mortal.onPaste($('mortalInput'),loadFromMortal);
-mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
+if(!privateAccess)mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
+function renderPrivateReplayEntry(){
+ $('urlTab').textContent=t('패보 붙여넣기');
+ $('replayInputLabel').textContent=t('패보 링크 또는 JSON');
+ $('replayInputHint').textContent=t('고쿠잔·Miai 결과 링크, 천봉 편집기 링크, 패보 JSON을 붙여넣을 수 있습니다.');
+ $('paipuInput').placeholder=t('고쿠잔·Miai 결과 링크 또는 패보 JSON');
+}
 if(privateAccess&&!operatorMode){
  const input=$('paipuInput');
+ renderPrivateReplayEntry();
+ switchTab('url');
  let pasteTimer=0,lastPasted='';
  function loadPastedLink(){
   clearTimeout(pasteTimer);
   pasteTimer=setTimeout(()=>{
    const value=input.value.trim();
-   if(mode==='url'&&!busy&&value!==lastPasted&&validUrl(value)){
+   if(mode==='url'&&!busy&&value&&value!==lastPasted&&
+      (sharedReportLink(value)||isLocalReplay(value)||validUrl(value)||isMortalLink(value))){
     lastPasted=value;
     loadFromUrl();
    }
@@ -336,6 +372,7 @@ if(privateAccess&&!operatorMode){
  }
  input.addEventListener('paste',loadPastedLink);
  input.addEventListener('input',event=>{
+  updateConvertButton();
   if(input.value.trim()!==lastPasted)lastPasted='';
   if(!event.isComposing&&(event.inputType==='insertFromPaste'||
      event.inputType==='insertReplacementText'||event.data?.length>1||
@@ -680,6 +717,7 @@ async function detectKoreanProvider(){
 }
 document.addEventListener('paipu-language-change',()=>{
  clearError();$('toast').hidden=true;renderServerState();
+ if(privateAccess&&!operatorMode)renderPrivateReplayEntry();
  if(authSnapshot)renderAuth(authSnapshot);
  updateConvertButton();
  updateMortalButton();$('inputHeading').textContent=t(inputTitles[mode]);

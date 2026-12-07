@@ -265,6 +265,7 @@ def test_password_gates_original_site_and_conversion(endpoint, monkeypatch):
     monkeypatch.setattr(server, 'service_mode', object())
     monkeypatch.setattr(server, 'maintenance_enabled', lambda: False)
     monkeypatch.setattr(server, 'replay_admission', admission)
+    monkeypatch.setattr(server, 'report_importer', SimpleNamespace(load=lambda url: outcome))
     monkeypatch.setattr(server, 'REPLAY_QUEUE_ENABLED', False)
     monkeypatch.setattr(server, 'OPERATOR_KEY', KEY)
     monkeypatch.setenv('PUBLIC_HTTPS', '1')
@@ -279,6 +280,7 @@ def test_password_gates_original_site_and_conversion(endpoint, monkeypatch):
     assert request(endpoint, '/api/convert', {'url': URL})[0] == 401
     assert request(endpoint, '/api/convert/status?job=' + 'a'*32)[0] == 401
     assert request(endpoint, '/api/mortal/import', {'report':'example'})[0] == 401
+    assert request(endpoint, '/api/reports/import', {'url':'https://gokujan.com/review/'+'a'*16})[0] == 401
     assert request(endpoint, '/api/invites/redeem', {'code':'a'*32})[0] == 404
     assert request(endpoint, '/api/operator/invites', {'action':'issue'})[0] == 404
     assert not fetches
@@ -293,6 +295,7 @@ def test_password_gates_original_site_and_conversion(endpoint, monkeypatch):
     assert b'convertUrlBtn' in request(endpoint, '/', headers=guest)[2]
     assert 'ricochet.cn' not in request(endpoint, '/', headers=guest)[1]['Content-Security-Policy']
     assert request(endpoint, '/api/auth/accounts', {}, guest)[0] == 403
+    assert json.loads(request(endpoint, '/api/reports/import', {'url':'https://gokujan.com/review/'+'a'*16}, guest)[2]) == {'record': outcome}
     assert json.loads(request(endpoint, '/api/convert', {'url':URL}, guest)[2]) == outcome
     assert fetches == [URL]
     monkeypatch.setattr(server, 'private_access', PrivateAccess(''))

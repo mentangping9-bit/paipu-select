@@ -3,7 +3,17 @@
 'use strict';
 const messages = {
   "비밀번호를 입력하고 입장해 주세요.": {"en":"Enter the password to continue.","ja":"パスワードを入力して入場してください。"},
-  "새 작혼 패보 조회가 일시 중지됐습니다. 저장한 패보 파일은 변환할 수 있습니다.": {"en":"New Mahjong Soul lookups are paused. You can still convert saved replay files.","ja":"雀魂の新規牌譜取得を停止中です。保存した牌譜ファイルは変換できます。"},
+  "작혼 공유 링크의 자동 조회는 일시 중지됐습니다.": {"en":"Direct Mahjong Soul lookups are paused.","ja":"雀魂の共有リンクからの自動取得は停止中です。"},
+  "패보 붙여넣기": {"en":"Paste a replay","ja":"牌譜を貼り付ける"},
+  "패보 불러오기": {"en":"Load a replay","ja":"牌譜を読み込む"},
+  "패보 링크 또는 JSON": {"en":"Replay link or JSON","ja":"牌譜リンクまたはJSON"},
+  "고쿠잔·Miai 결과 링크 또는 패보 JSON": {"en":"Gokujan or Miai result link, or replay JSON","ja":"極雀・Miaiの結果リンクまたは牌譜JSON"},
+  "고쿠잔·Miai 결과 링크, 천봉 편집기 링크, 패보 JSON을 붙여넣을 수 있습니다.": {"en":"Paste a Gokujan or Miai result link, a Tenhou editor link, or replay JSON.","ja":"極雀・Miaiの結果リンク、天鳳エディタのリンク、牌譜JSONを貼り付けられます。"},
+  "패보를 가져오는 중…": {"en":"Loading replay…","ja":"牌譜を読み込み中…"},
+  "공유 결과를 불러오지 못했습니다.": {"en":"Couldn't load the shared result.","ja":"共有された結果を読み込めませんでした。"},
+  "고쿠잔 패보": {"en":"Gokujan replay","ja":"極雀の牌譜"},
+  "Miai 패보": {"en":"Miai replay","ja":"Miaiの牌譜"},
+  "천봉 패보": {"en":"Tenhou replay","ja":"天鳳の牌譜"},
   "이 브라우저에 패보 저장": {"en":"Save replay in this browser","ja":"このブラウザーに牌譜を保存"},
   "저장했습니다. 같은 브라우저에서 원본 주소로 다시 열 수 있습니다.": {"en":"Saved. Paste the original link in this browser to reopen it.","ja":"保存しました。このブラウザーで元のリンクを貼り付けると再度開けます。"},
   "이 브라우저에서 패보를 저장할 수 없습니다.": {"en":"This browser could not save the replay.","ja":"このブラウザーでは牌譜を保存できません。"},
