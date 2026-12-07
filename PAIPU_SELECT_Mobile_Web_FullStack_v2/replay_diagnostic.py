@@ -7,6 +7,20 @@ import os
 import re
 
 import account_usage
+import sdk_diagnostics
+
+
+def report_sdk_status(item):
+    if not isinstance(item, dict):
+        return
+    reason = item.get('reason')
+    if reason not in sdk_diagnostics.REASONS and reason != 'provider_code':
+        return
+    status = item.get('upstream_status')
+    code = item.get('server_code')
+    print('Replay SDK response:', reason,
+          'http', status if type(status) is int and 100 <= status <= 599 else 0,
+          'provider_code', code if type(code) is int else 0, flush=True)
 
 
 def diagnose_replay(pool, admission, normalize_url, fetch, *, revision=None, url=None,
@@ -25,6 +39,8 @@ def diagnose_replay(pool, admission, normalize_url, fetch, *, revision=None, url
             pool._restore_rotation(saved)
             usage = account_usage.state(saved, pool.clock())
             if usage.get('replay_diagnostic_revision') == revision:
+                if resume_private is not None:
+                    report_sdk_status(usage.get('sdk_failures', {}).get('sdk_refresh'))
                 return
             ready = [(i+1,a) for i,a in pool.eligible()]
             if not ready:
@@ -49,6 +65,8 @@ def diagnose_replay(pool, admission, normalize_url, fetch, *, revision=None, url
         print('Replay diagnostic:', revision, 'slot', slot, 'success',
               'rounds', len(result.get('log', [])), flush=True)
     except Exception as error:
+        if resume_private is not None:
+            report_sdk_status(sdk_diagnostics.failure(error))
         stage = getattr(error, 'stage', None)
         if stage not in ('fetch_record', 'oauth_auth', 'oauth_check', 'oauth_login',
                          'sdk_login', 'sdk_refresh', 'account_unbound', 'client_version',
