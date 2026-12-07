@@ -54,12 +54,9 @@ class ReplayAdmission:
             raise
         return 0
 
-    def cached(self,key,*,visitor=None):
+    def cached(self,key):
         with self.lock:
-            now=self.clock()
-            if visitor is not None:
-                self._visitor(visitor,now)
-            raw=self._read_cache(key,now)
+            raw=self._read_cache(key,self.clock())
         if raw is not None:return json.loads(raw),'HIT'
         if self.durable:
             value=self.durable.get(key)

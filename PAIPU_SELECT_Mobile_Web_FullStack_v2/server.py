@@ -759,7 +759,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.16.5',
+                                  'version': '3.16.6',
                                   'private_access': PRIVATE_ACCESS,
                                   'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
@@ -823,8 +823,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         if action in ('/api/convert', MORTAL_IMPORT_PATH) and not self._has_access():
             return self.json_reply(401, ACCESS_REQUIRED)
-        paused_replay = action == '/api/convert' and maintenance_enabled()
-        if paused_replay and not PRIVATE_ACCESS:
+        if action == '/api/convert' and not PRIVATE_ACCESS and maintenance_enabled():
             return self.json_reply(503, MAINTENANCE_ERROR)
         operator_action = action.startswith('/api/operator/')
         managed = service_pool.registry is not None
@@ -849,11 +848,11 @@ class Handler(SimpleHTTPRequestHandler):
             if action == '/api/access/login':
                 return self._log_in(body)
             if action == REPORT_IMPORT_PATH:
-                try:
-                    return self.json_reply(200, {'record': report_importer.load(body.get('url'))})
-                except ReportImportError as exc:
-                    headers = {'Retry-After': exc.wait} if exc.wait else None
-                    return self.json_reply(exc.status, {'error': str(exc)}, headers=headers)
+                return self.json_reply(200, {'record': report_importer.load(body.get('url'))})
+            if PRIVATE_ACCESS and action == '/api/convert':
+                url = extract_share_url(body.get('url'))
+                return self.json_reply(200, report_importer.load_majsoul(url),
+                                       headers={'X-Paipu-Source': 'ricochet'})
             if action == MORTAL_IMPORT_PATH:
                 try:
                     record = mortal_importer.load(body.get('report'))
@@ -965,13 +964,6 @@ class Handler(SimpleHTTPRequestHandler):
                 _, host = parse_url(url)
                 if host in ('game.maj-soul.com', 'game.maj-soul.net'):
                     raise ValueError('중국 서버 링크는 별도의 중국 서버 계정 인증이 필요합니다.')
-                from paipu_vendor.mahjong_url_parser.urls import parse_replay_url
-                key = ('international', parse_replay_url(url).replay_id)
-                if paused_replay:
-                    result, cache = replay_admission.cached(key, visitor=self._visitor())
-                    if result is not None:
-                        return self.json_reply(200, result, headers={'X-Paipu-Cache': cache})
-                    return self.json_reply(503, MAINTENANCE_ERROR)
                 if not managed:
                     s = next((a.ready_session() for a in service_pool.accounts if a.status()['shared_ready']), None) or s
                     s = s or service_account.ready_session()
@@ -980,6 +972,8 @@ class Handler(SimpleHTTPRequestHandler):
                                    if service_account.configured else '먼저 Yostar 이메일 인증을 완료해 주세요.')
                         return self.json_reply(401, {'error': message, 'needs_auth': True})
                 if managed or service_pool.owner(s):
+                    from paipu_vendor.mahjong_url_parser.urls import parse_replay_url
+                    key = ('international', parse_replay_url(url).replay_id)
                     if REPLAY_QUEUE_ENABLED:
                         status, result, cache = replay_queue.submit(key, self._visitor(),
                                                             service_pool.queued_fetch(url, fetch_from_mahjongsoul))
@@ -1052,6 +1046,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json_reply(200, {'ok': True})
         except AccountChanged as exc:
             return auth_reply(409, {'code': 'ACCOUNT_CHANGED', 'error': str(exc)})
+        except ReportImportError as exc:
+            headers = {'Retry-After': exc.wait} if exc.wait else None
+            return self.json_reply(exc.status, {'error': str(exc)}, headers=headers)
         except MaintenanceMode:
             return auth_reply(503, MAINTENANCE_ERROR)
         except (VaultBusy, VaultUnavailable, VaultCorrupt) as exc:
