@@ -252,13 +252,14 @@ def test_private_session_expires_and_requires_the_same_password_config():
     assert access.session_id(token) is None
 
 
-def test_password_gates_original_site_and_conversion(endpoint, monkeypatch):
+def test_password_gates_majsoul_but_shared_reports_are_public(endpoint, monkeypatch):
     password = 'local entry test password'
     access = PrivateAccess(password_config(password))
     outcome = {'log': ['replay from the official source']}
     fetches = []
     pool = SimpleNamespace(registry=True, fetch=lambda url, converter: fetches.append(url) or outcome)
-    admission = SimpleNamespace(run=lambda key, visitor, run: (run(), 'miss'))
+    admission = SimpleNamespace(run=lambda key, visitor, run: (run(), 'miss'),
+                                cached=lambda key, *, visitor: (outcome, 'DURABLE_HIT'))
     monkeypatch.setattr(server, 'PRIVATE_ACCESS', True)
     monkeypatch.setattr(server, 'private_access', access)
     monkeypatch.setattr(server, 'service_pool', pool)
@@ -270,17 +271,22 @@ def test_password_gates_original_site_and_conversion(endpoint, monkeypatch):
     monkeypatch.setattr(server, 'OPERATOR_KEY', KEY)
     monkeypatch.setenv('PUBLIC_HTTPS', '1')
 
-    for page in ('/', '/?source=mortal&input=file', '/index.html'):
+    for page in ('/', '/index.html'):
         status, headers, body = request(endpoint, page)
-        assert status == 200 and b'id="accessBrand"' in body and b'id="accessForm"' in body
-        assert b'convertUrlBtn' not in body and password.encode() not in body
-        assert headers['X-Robots-Tag'] == 'noindex, nofollow'
+        assert status == 200 and b'data-replay-scope="public"' in body
+        assert b'id="accessForm"' in body and password.encode() not in body
+        assert 'X-Robots-Tag' not in headers
         assert headers['Cache-Control'] == 'no-store, private'
+    for method in ('GET', 'HEAD'):
+        status, headers, _ = request(endpoint, '/majsoul?setup=1', method=method)
+        assert status == 303 and headers['Location'] == '/'
     assert b'operatorKeyInput' in request(endpoint, '/?setup=1')[2]
     assert request(endpoint, '/api/convert', {'url': URL})[0] == 401
     assert request(endpoint, '/api/convert/status?job=' + 'a'*32)[0] == 401
     assert request(endpoint, '/api/mortal/import', {'report':'example'})[0] == 401
-    assert request(endpoint, '/api/reports/import', {'url':'https://gokujan.com/review/'+'a'*16})[0] == 401
+    report = {'url':'https://gokujan.com/review/'+'a'*16}
+    assert json.loads(request(endpoint, '/api/reports/import', report)[2]) == {'record': outcome}
+    assert request(endpoint, '/api/reports/import', report, {'Origin': 'https://elsewhere.example'})[0] == 400
     assert request(endpoint, '/api/invites/redeem', {'code':'a'*32})[0] == 404
     assert request(endpoint, '/api/operator/invites', {'action':'issue'})[0] == 404
     assert not fetches
@@ -292,13 +298,21 @@ def test_password_gates_original_site_and_conversion(endpoint, monkeypatch):
     assert status == 200 and json.loads(body) == {'ok': True}
     assert 'HttpOnly; Secure; SameSite=Lax' in headers['Set-Cookie']
     guest = {'Cookie': headers['Set-Cookie'].split(';', 1)[0]}
-    assert b'convertUrlBtn' in request(endpoint, '/', headers=guest)[2]
-    assert 'ricochet.cn' not in request(endpoint, '/', headers=guest)[1]['Content-Security-Policy']
+    assert b'data-replay-session="ready"' in request(endpoint, '/', headers=guest)[2]
+    status, page_headers, private_page = request(endpoint, '/majsoul', headers=guest)
+    assert status == 200 and b'data-replay-scope="majsoul"' in private_page
+    assert page_headers['X-Robots-Tag'] == 'noindex, nofollow'
+    assert 'ricochet.cn' not in page_headers['Content-Security-Policy']
     assert request(endpoint, '/api/auth/accounts', {}, guest)[0] == 403
-    assert json.loads(request(endpoint, '/api/reports/import', {'url':'https://gokujan.com/review/'+'a'*16}, guest)[2]) == {'record': outcome}
     assert json.loads(request(endpoint, '/api/convert', {'url':URL}, guest)[2]) == outcome
     assert fetches == [URL]
+    monkeypatch.setattr(server, 'maintenance_enabled', lambda: True)
+    status, response_headers, payload = request(endpoint, '/api/convert', {'url':URL}, guest)
+    assert status == 200 and response_headers['X-Paipu-Cache'] == 'DURABLE_HIT'
+    assert json.loads(payload) == outcome and fetches == [URL]
+    admission.cached = lambda *args, **kwargs: (None, None)
+    assert request(endpoint, '/api/convert', {'url':URL}, guest)[0] == 503
     monkeypatch.setattr(server, 'private_access', PrivateAccess(''))
     assert request(endpoint, '/api/convert', {'url':URL}, guest)[0] == 401
     assert request(endpoint, '/api/access/login', {'password':password})[0] == 503
-    assert b'accessForm' in request(endpoint, '/', headers=guest)[2]
+    assert request(endpoint, '/majsoul', headers=guest)[0] == 303

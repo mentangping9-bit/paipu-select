@@ -16,6 +16,12 @@
     <div class="top-actions"><label class="language-picker"><svg class="language-globe" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.5 7.5h15M4.5 16.5h15"/></svg><select id="languageSelect" aria-label="Language / 언어 / 言語"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option></select></label></div>
   </header>
   <main>
+    <form id="accessForm" class="access-form" method="post" action="/api/access/login" hidden>
+      <label for="accessPassword" class="field-label">입장 비밀번호</label>
+      <input id="accessPassword" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go" required>
+      <div class="result-actions"><button id="accessEnter" class="btn primary" type="submit">입장하기</button><button id="accessClose" class="btn outline" type="button">닫기</button></div>
+      <p id="accessError" class="error" role="alert" hidden></p>
+    </form>
     <p id="siteModeLoading" class="site-mode-loading" role="status">서버 상태를 확인하고 있습니다.</p>
     <section id="siteMaintenance" class="maintenance-card" aria-labelledby="siteMaintenanceTitle" hidden>
       <img class="maintenance-mascot" src="./assets/mascot-apology.webp" alt="" width="768" height="512">
@@ -61,7 +67,7 @@
       <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">작혼 링크</button><button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button><button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">패보 파일</button></div>
       <p id="serverStatus" class="hint" role="status" aria-live="polite" hidden></p>
       <div id="urlMode" class="input-content"><label id="replayInputLabel" for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" autocapitalize="off" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p id="replayInputHint" class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
-      <p id="privateFetchNotice" class="hint" role="status" hidden>작혼 공유 링크의 자동 조회는 일시 중지됐습니다.</p>
+      <p id="privateFetchNotice" class="hint" role="status" hidden>새 작혼 패보 조회가 일시 중지됐습니다. 이전에 가져온 패보는 링크로 다시 열 수 있습니다.</p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
       <div class="notice" id="sharedSetup" hidden><strong>공용 조회 계정 설정</strong><p id="sharedSetupDetail"></p></div>
       <section class="auth-box operator-panel" id="authPanel" hidden>
@@ -190,6 +196,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./private-access.js"></script><script src="./app.js"></script>
 </body>
 </html>

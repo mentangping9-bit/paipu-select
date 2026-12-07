@@ -63,6 +63,7 @@ SESSION_LIMIT = 1500
 OPERATOR_KEY = os.getenv('PAIPU_OPERATOR_KEY', '')
 PRIVATE_ACCESS = os.getenv('PAIPU_PRIVATE_ACCESS') == '1' or os.getenv('PAIPU_INVITE_ONLY') == '1'
 ACCESS_COOKIE = 'ps_access'
+PRIVATE_REPLAY_PATH = '/majsoul'
 ACCESS_REQUIRED = {'code': 'ACCESS_REQUIRED', 'error': '비밀번호를 입력하고 입장해 주세요.'}
 private_access = PrivateAccess(os.getenv('PAIPU_PRIVATE_ACCESS_SECRET', ''))
 STATIC_PATHS = {'/mortal-classic.js', '/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
@@ -673,19 +674,33 @@ class Handler(SimpleHTTPRequestHandler):
         cookie = f'{ACCESS_COOKIE}={token}; Path=/; HttpOnly; {secure}SameSite=Lax; Max-Age={SESSION_LIFETIME}'
         return self.json_reply(200, {'ok': True}, headers={'Set-Cookie': cookie})
 
-    def _serve_index(self, query, *, send_body=True):
+    def _serve_index(self, path, query, *, send_body=True):
+        if path == PRIVATE_REPLAY_PATH:
+            if PRIVATE_ACCESS and self._has_access():
+                return self._serve_page('index.html', scope='majsoul', send_body=send_body)
+            self.send_response(303)
+            self.send_header('Location', '/')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            return self.end_headers()
         params = parse_qs(query)
         setup = params.get('setup') == ['1']
         mortal = params.get('source') == ['mortal']
-        if PRIVATE_ACCESS and not setup and not self._has_access():
-            return self._serve_page('private-access.html', send_body=send_body)
+        if PRIVATE_ACCESS and not setup and not mortal:
+            return self._serve_page('index.html', scope='public', send_body=send_body)
         page = 'maintenance.html' if not (PRIVATE_ACCESS or setup or mortal) and maintenance_enabled() else 'index.html'
-        return self._serve_page(page, send_body=send_body)
+        return self._serve_page(page, scope='operator' if setup else '', send_body=send_body)
 
-    def _serve_page(self, page, *, send_body=True):
+    def _serve_page(self, page, *, scope='', send_body=True):
         html = (PUBLIC / page).read_text(encoding='utf-8')
         if PRIVATE_ACCESS:
-            html = html.replace('<html lang="ko"', '<html lang="ko" data-private-access="true"', 1)
+            html = html.replace('<html lang="ko"', f'<html lang="ko" data-private-access="true" data-replay-scope="{scope}"', 1)
+        if scope == 'public':
+            if self._has_access():
+                html = html.replace('<html lang="ko"', '<html lang="ko" data-replay-session="ready"', 1)
+            html = html.replace('작혼 공유 링크를 NAGA 분석용 패보로 변환하고 원하는 국만 선택하세요. PC와 모바일에서 이용할 수 있습니다.',
+                                '고쿠잔이나 Miai의 결과 링크를 붙여넣고 NAGA에서 분석할 국을 고르세요.')
+            html = html.replace('패보 셀렉터 · 작혼 → NAGA', 'PAIPU SELECT · NAGA 패보 변환')
         if mortal_importer.available():
             html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js',
@@ -697,7 +712,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(raw)))
         self.send_header('Cache-Control', 'no-store, private' if PRIVATE_ACCESS else 'no-store')
-        if PRIVATE_ACCESS:
+        if scope in ('majsoul', 'operator'):
             self.send_header('X-Robots-Tag', 'noindex, nofollow')
         self.end_headers()
         if send_body:
@@ -707,8 +722,8 @@ class Handler(SimpleHTTPRequestHandler):
         # HEAD must enforce the same public file boundary as GET.
         request_url = urlsplit(self.path)
         path = request_url.path
-        if path in ('/', '/index.html'):
-            return self._serve_index(request_url.query, send_body=False)
+        if path in ('/', '/index.html', PRIVATE_REPLAY_PATH):
+            return self._serve_index(path, request_url.query, send_body=False)
         if path not in STATIC_PATHS:
             self.send_error(404)
             return
@@ -744,7 +759,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.16.4',
+                                  'version': '3.16.5',
                                   'private_access': PRIVATE_ACCESS,
                                   'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
@@ -791,10 +806,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         request_url = urlsplit(self.path)
         self.path = request_url.path
-        if self.path in ('/', '/index.html'):
+        if self.path in ('/', '/index.html', PRIVATE_REPLAY_PATH):
             # A cached script from the previous deploy must not silently hide a
             # newly configured authentication mode. Bind assets to this build.
-            return self._serve_index(request_url.query)
+            return self._serve_index(self.path, request_url.query)
         if self.path not in STATIC_PATHS:
             return self.json_reply(404, {'error': '없는 경로입니다.'})
         path = (PUBLIC / self.path.lstrip('/')).resolve()
@@ -806,9 +821,10 @@ class Handler(SimpleHTTPRequestHandler):
         action = urlsplit(self.path).path
         if action == REPORT_IMPORT_PATH and not PRIVATE_ACCESS:
             return self.json_reply(404, {'error': '없는 API입니다.'})
-        if action in ('/api/convert', MORTAL_IMPORT_PATH, REPORT_IMPORT_PATH) and not self._has_access():
+        if action in ('/api/convert', MORTAL_IMPORT_PATH) and not self._has_access():
             return self.json_reply(401, ACCESS_REQUIRED)
-        if action == '/api/convert' and maintenance_enabled():
+        paused_replay = action == '/api/convert' and maintenance_enabled()
+        if paused_replay and not PRIVATE_ACCESS:
             return self.json_reply(503, MAINTENANCE_ERROR)
         operator_action = action.startswith('/api/operator/')
         managed = service_pool.registry is not None
@@ -949,6 +965,13 @@ class Handler(SimpleHTTPRequestHandler):
                 _, host = parse_url(url)
                 if host in ('game.maj-soul.com', 'game.maj-soul.net'):
                     raise ValueError('중국 서버 링크는 별도의 중국 서버 계정 인증이 필요합니다.')
+                from paipu_vendor.mahjong_url_parser.urls import parse_replay_url
+                key = ('international', parse_replay_url(url).replay_id)
+                if paused_replay:
+                    result, cache = replay_admission.cached(key, visitor=self._visitor())
+                    if result is not None:
+                        return self.json_reply(200, result, headers={'X-Paipu-Cache': cache})
+                    return self.json_reply(503, MAINTENANCE_ERROR)
                 if not managed:
                     s = next((a.ready_session() for a in service_pool.accounts if a.status()['shared_ready']), None) or s
                     s = s or service_account.ready_session()
@@ -957,8 +980,6 @@ class Handler(SimpleHTTPRequestHandler):
                                    if service_account.configured else '먼저 Yostar 이메일 인증을 완료해 주세요.')
                         return self.json_reply(401, {'error': message, 'needs_auth': True})
                 if managed or service_pool.owner(s):
-                    from paipu_vendor.mahjong_url_parser.urls import parse_replay_url
-                    key = ('international', parse_replay_url(url).replay_id)
                     if REPLAY_QUEUE_ENABLED:
                         status, result, cache = replay_queue.submit(key, self._visitor(),
                                                             service_pool.queued_fetch(url, fetch_from_mahjongsoul))

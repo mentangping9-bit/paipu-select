@@ -84,10 +84,10 @@ body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){di
 .mortal-home-form .url-entry{grid-template-columns:minmax(0,1fr) auto}
 .mortal-home-form textarea{width:100%;min-width:0;padding:12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px}
 .mortal-home-form .btn{min-height:46px}
-.access-card{max-width:440px}
-.access-brand{width:min(100%,220px);min-height:44px;padding:0;border:0;background:none;cursor:pointer;touch-action:manipulation}
-.access-brand img{display:block;width:100%;height:auto}
-.access-form{display:grid;gap:.65rem;margin:1rem auto 0;max-width:330px;text-align:start}
+html[data-replay-scope="public"] .mark{touch-action:manipulation}
+html[data-replay-scope="majsoul"] .tabbar{display:none}
+.access-form{display:grid;gap:.65rem;margin:0 0 24px;padding:14px 18px;max-width:390px;border:1px solid var(--line);border-radius:8px;text-align:start}
+.access-form .field-label{margin:0}
 .access-form[hidden]{display:none}
 .access-form input{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px;background:#fff;color:inherit}
 .access-form .btn{min-height:44px}
