@@ -30,5 +30,18 @@
     }
     throw new Error('복사한 내용에서 공식 작혼 패보 링크를 찾지 못했습니다. 공유 문구 전체를 붙여넣어도 됩니다.');
   }
-  globalThis.MajsoulShare = Object.freeze({extract});
+  function sharedReport(text) {
+    if (typeof text !== 'string' || text.length > 2048) return null;
+    for (const candidate of text.match(URLS) || []) {
+      let url;
+      try { url = new URL(candidate.replace(TRAILING, '')); } catch { continue; }
+      if (url.username || url.password) continue;
+      if ((url.origin === 'https://gokujan.com' && /^\/review\/[a-f0-9]{16}\/?$/.test(url.pathname)) ||
+          (url.origin === 'https://riichi.miai.moe' && /^\/r\/[a-f0-9]{20}\/?$/.test(url.pathname))) {
+        return url.origin + url.pathname;
+      }
+    }
+    return null;
+  }
+  globalThis.MajsoulShare = Object.freeze({extract, sharedReport});
 })();

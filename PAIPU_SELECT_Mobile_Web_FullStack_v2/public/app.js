@@ -12,9 +12,10 @@ let authSnapshot=null;
 let retryUntil=0, retryTimer=0;
 function updateConvertButton(){
  const btn=$('convertUrlBtn');
- const remaining=Math.max(0,Math.ceil((retryUntil-Date.now())/1000));
+ const current=$('paipuInput').value.trim();
+ const remaining=privateAccess&&(sharedReportLink(current)||isLocalReplay(current))?0:Math.max(0,Math.ceil((retryUntil-Date.now())/1000));
  btn.disabled=busy||remaining>0;
- if(busy){btn.textContent=t('작혼 패보를 가져오는 중…');return;}
+ if(busy){btn.textContent=t('패보를 가져오는 중…');return;}
  if(remaining){const time=remaining>=60?t('{n}분',{n:Math.ceil(remaining/60)}):t('{n}초',{n:remaining});btn.textContent=t('{time} 후 다시 시도',{time});return;}
  clearInterval(retryTimer);retryTimer=0;btn.textContent=t('불러오기');
 }
@@ -36,7 +37,7 @@ let operatorLimits=null, operatorLimitTimer=0, manualUntil=0, providerUntil=0;
 const pageParameters = new URL(location.href).searchParams;
 const operatorMode = pageParameters.get('setup') === '1';
 const mortalOnly = !operatorMode && pageParameters.get('source') === 'mortal';
-const inviteOnly = document.documentElement.dataset.inviteOnly === 'true';
+const privateAccess = document.documentElement.dataset.privateAccess === 'true';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
 function showMaintenance(enabled){
  if(operatorMode)return;
@@ -45,7 +46,7 @@ function showMaintenance(enabled){
   $('siteMaintenance').hidden=true;
   return;
  }
- if(inviteOnly){
+ if(privateAccess){
   document.body.dataset.siteMode='operation';
   $('siteMaintenance').hidden=true;
   $('privateFetchNotice').hidden=!enabled;
@@ -72,7 +73,7 @@ function clearClassicRecovery(){$('classicRecovery').hidden=true;$('classicOrigi
 function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;clearClassicRecovery();}
 let toastTimer=0;
 function toast(message){const el=$('toast');el.textContent=t(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500);}
-const inputTitles={url:'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
+const inputTitles={url:privateAccess?'패보 불러오기':'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
 function switchTab(to){
  mode=mortalOnly&&to==='url'?'mortal':to;
  clearError();
@@ -83,7 +84,7 @@ function switchTab(to){
   $(key+'Tab').setAttribute('aria-selected',String(active));
  }
  $('inputHeading').textContent=t(inputTitles[mode]);
- $('usageGuide').hidden=mode!=='url';
+ $('usageGuide').hidden=privateAccess||mode!=='url';
  renderServerState();
 }
 function normalizeRecord(v){if(typeof v==='string'){try{return JSON.parse(v);}catch{throw new Error(t('서버가 올바른 JSON을 반환하지 않았습니다.'));}}
@@ -143,11 +144,11 @@ function renderRounds(){
 }
 function selectionChanged(){
  $('resultPanel').hidden=true;renderRounds();
- if((instantOutput||inviteOnly)&&chosen.size)buildOutput(false);
+ if((instantOutput||privateAccess)&&chosen.size)buildOutput(false);
  else if(!chosen.size){$('outputArea').value='';updateTextView('');}
 }
 function setChosen(predicate){chosen=new Set(rounds.filter(predicate).map(v=>v.id));selectionChanged();}
-$('anonymousCheck').addEventListener('change',()=>{if((instantOutput||inviteOnly)&&chosen.size)buildOutput(false);});
+$('anonymousCheck').addEventListener('change',()=>{if((instantOutput||privateAccess)&&chosen.size)buildOutput(false);});
 function buildOutput(scroll=true){if(chosen.size===0)return;$('copyCheckInput').value='';$('copyCheckStatus').textContent='';let output=parser.urlsForSelection(rounds,chosen,$('anonymousCheck').checked);$('outputArea').value=output;updateTextView(output);$('roundPanel').hidden=false;$('resultPanel').hidden=false;$('resultSummary').textContent=t('✓ 선택한 {n}개 국의 URL을 만들었습니다.',{n:chosen.size});const selected=rounds.filter(v=>chosen.has(v.id));const incomplete=selected.filter(v=>v.incompleteWin).length;const recovered=selected.filter(v=>v.recoveredWin&&!v.incompleteWin).length;const notes=[];if(recovered)notes.push(t('{n}개 국의 타점을 원본 점수 증감에서 복원했습니다. 원본에 없는 부수·판수·역은 추가하지 않았습니다.',{n:recovered}));if(incomplete)notes.push(t("{n}개 국은 원본의 점수 정보가 부족하거나 특수 정산을 확정할 수 없어 종료 기록을 '不明'으로 표기했습니다.",{n:incomplete}));$('convertWarnings').hidden=!notes.length;$('convertWarnings').textContent=notes.join(' ');if(scroll!==false)$('resultPanel').scrollIntoView({behavior:'smooth',block:'start'});}
 async function readFile(f,original=null){
  clearError();if(!f)return;
@@ -163,6 +164,28 @@ function normalizedUrl(text) {
   return globalThis.MajsoulShare.extract(text);
 }
 function validUrl(text){try{normalizedUrl(text);return true;}catch{return false;}}
+const sharedReportLink=globalThis.MajsoulShare.sharedReport;
+const isLocalReplay=value=>/^(?:[\[{]|https?:\/\/tenhou\.net\/[56]\/[^\s#]*#json=)/i.test(value);
+function isMortalLink(value){
+ if(classic.url(value))return true;
+ try{mortal.reportUrl(value);return true;}catch{return false;}
+}
+
+async function loadSharedReport(url, original){
+ busy=true;clearError();updateConvertButton();
+ try{
+  const response=await fetch('/api/reports/import',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({url}),cache:'no-store',signal:AbortSignal.timeout(35000)});
+  const data=await response.json();
+  if(response.status===401){location.replace('/');return;}
+  if(!response.ok||!data.record)throw Error(data.error||'공유 결과를 불러오지 못했습니다.');
+  if(mode==='url'&&$('paipuInput').value.trim()===original){
+   importData(data.record,url.startsWith('https://gokujan.com/')?'고쿠잔 패보':'Miai 패보');
+  }
+ }catch(error){
+  if(mode==='url'&&$('paipuInput').value.trim()===original)alertError(i18n.error(error.message));
+ }finally{busy=false;updateConvertButton();}
+}
 
 let queueSnapshot=null;
 function renderQueue(data){
@@ -180,7 +203,7 @@ function renderQueue(data){
 async function replayResponse(response){
  const data=await response.json().catch(()=>({}));
  if(!response.ok){
-  if(data.code==='INVITE_REQUIRED')location.replace('/join');
+  if(data.code==='ACCESS_REQUIRED')location.replace('/');
    if(data.code==='SERVICE_MAINTENANCE')showMaintenance(true);
   if(response.status===429||response.status===503)setReplayCooldown(data,response);
   if(response.status===401)await refreshAuth();
@@ -239,10 +262,14 @@ async function loadFromMortal(){
 }
 async function loadFromUrl(){
  const raw=$('paipuInput').value.trim();
- let isMortal=Boolean(classic.url(raw));
- if(!isMortal){try{mortal.reportUrl(raw);isMortal=true;}catch{}}
- if(isMortal){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
- if(busy||Date.now()<retryUntil)return;
+ if(busy)return;
+ if(privateAccess){
+  const shared=sharedReportLink(raw);
+  if(shared)return loadSharedReport(shared,raw);
+  if(isLocalReplay(raw)){clearError();return importData(raw,'천봉 패보');}
+ }
+ if(isMortalLink(raw)){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
+ if(Date.now()<retryUntil)return;
  clearError();let value;
  try{value=normalizedUrl(raw);}catch(e){alertError(i18n.error(e.message));return;}
  busy=true;updateConvertButton();
@@ -320,15 +347,24 @@ $('classicSaveBtn').onclick=()=>{
 $('mortalInput').addEventListener('input',()=>{if(!$('classicRecovery').hidden){clearClassicRecovery();$('errorBox').hidden=true;}});
 $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadFromMortal();}};
 mortal.onPaste($('mortalInput'),loadFromMortal);
-mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
-if(inviteOnly&&!operatorMode){
+if(!privateAccess)mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
+function renderPrivateReplayEntry(){
+ $('urlTab').textContent=t('패보 붙여넣기');
+ $('replayInputLabel').textContent=t('패보 링크 또는 JSON');
+ $('replayInputHint').textContent=t('고쿠잔·Miai 결과 링크, 천봉 편집기 링크, 패보 JSON을 붙여넣을 수 있습니다.');
+ $('paipuInput').placeholder=t('고쿠잔·Miai 결과 링크 또는 패보 JSON');
+}
+if(privateAccess&&!operatorMode){
  const input=$('paipuInput');
+ renderPrivateReplayEntry();
+ switchTab('url');
  let pasteTimer=0,lastPasted='';
  function loadPastedLink(){
   clearTimeout(pasteTimer);
   pasteTimer=setTimeout(()=>{
    const value=input.value.trim();
-   if(mode==='url'&&!busy&&value!==lastPasted&&validUrl(value)){
+   if(mode==='url'&&!busy&&value&&value!==lastPasted&&
+      (sharedReportLink(value)||isLocalReplay(value)||validUrl(value)||isMortalLink(value))){
     lastPasted=value;
     loadFromUrl();
    }
@@ -336,6 +372,7 @@ if(inviteOnly&&!operatorMode){
  }
  input.addEventListener('paste',loadPastedLink);
  input.addEventListener('input',event=>{
+  updateConvertButton();
   if(input.value.trim()!==lastPasted)lastPasted='';
   if(!event.isComposing&&(event.inputType==='insertFromPaste'||
      event.inputType==='insertReplacementText'||event.data?.length>1||
@@ -592,7 +629,6 @@ async function readAccounts(preferred){
  const data=await api('/api/auth/accounts');
  if(key!==$('operatorKeyInput').value)return false;
  renderAccounts(data, preferred);
- if(inviteOnly)await globalThis.PaipuOperatorInvites.open(api,authError,toast);
  return true;
 }
 async function refreshAccounts(){
@@ -606,7 +642,6 @@ async function refreshAccounts(){
 $('accountStatusBtn').onclick=refreshAccounts;
 $('operatorKeyInput').addEventListener('keydown',event=>{if(event.key==='Enter'&&!$('accountStatusBtn').disabled)refreshAccounts();});
 $('operatorKeyInput').addEventListener('input',()=>{
- globalThis.PaipuOperatorInvites?.reset();
  accountSnapshot=null;clearError();hidePendingCode();globalThis.PaipuOperatorDashboard.clear();
  operatorReplayId++;operatorReplay=null;clearOperatorPreview();$('operatorReplayForm').reset();renderOperatorReplay();
  renderOperatorLimits(null);$('operatorLimitPanel').open=false;$('operatorPauseForm').reset();
@@ -682,6 +717,7 @@ async function detectKoreanProvider(){
 }
 document.addEventListener('paipu-language-change',()=>{
  clearError();$('toast').hidden=true;renderServerState();
+ if(privateAccess&&!operatorMode)renderPrivateReplayEntry();
  if(authSnapshot)renderAuth(authSnapshot);
  updateConvertButton();
  updateMortalButton();$('inputHeading').textContent=t(inputTitles[mode]);

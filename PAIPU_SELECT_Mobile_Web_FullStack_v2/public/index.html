@@ -60,31 +60,14 @@
       </div>
       <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">작혼 링크</button><button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button><button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">패보 파일</button></div>
       <p id="serverStatus" class="hint" role="status" aria-live="polite" hidden></p>
-      <div id="urlMode" class="input-content"><label for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
-      <p id="privateFetchNotice" class="hint" role="status" hidden>새 작혼 패보 조회가 일시 중지됐습니다. 저장한 패보 파일은 변환할 수 있습니다.</p>
+      <div id="urlMode" class="input-content"><label id="replayInputLabel" for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" autocapitalize="off" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p id="replayInputHint" class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
+      <p id="privateFetchNotice" class="hint" role="status" hidden>작혼 공유 링크의 자동 조회는 일시 중지됐습니다.</p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
       <div class="notice" id="sharedSetup" hidden><strong>공용 조회 계정 설정</strong><p id="sharedSetupDetail"></p></div>
       <section class="auth-box operator-panel" id="authPanel" hidden>
         <div class="operator-heading"><div><h2>운영자 대시보드</h2><small id="authStatus"></small></div></div>
         <div id="operatorAccess" hidden><label for="operatorKeyInput" class="field-label">운영자 인증키</label><div class="operator-unlock"><input id="operatorKeyInput" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="운영자 인증키"><button id="accountStatusBtn" type="button" class="btn outline">조회·새로고침</button></div></div>
         <section id="accountUsage" hidden>
-          <details id="invitePanel" class="operator-limit-card operator-data" hidden>
-            <summary>사용자 초대</summary>
-            <div class="invite-form">
-              <form id="inviteIssueForm" autocomplete="off">
-                <label for="inviteLabel" class="field-label">초대 메모 (선택)</label>
-                <input id="inviteLabel" type="text" maxlength="60">
-                <button id="inviteIssue" class="btn outline" type="submit">초대 링크 만들기</button>
-              </form>
-              <p class="operator-caption">링크는 7일 안에 한 번 사용할 수 있습니다. 입장한 브라우저는 30일 동안 이용할 수 있습니다.</p>
-              <div id="inviteLinkResult" hidden>
-                <label for="inviteLink" class="field-label">발급한 초대 링크</label>
-                <textarea id="inviteLink" rows="2" readonly></textarea>
-                <button id="inviteCopy" class="btn outline" type="button">초대 링크 복사</button>
-              </div>
-              <ul id="inviteList" class="invite-list"></ul>
-            </div>
-          </details>
           <section id="operatorModeControls" class="operator-mode-card operator-block" aria-labelledby="operatorModeTitle" hidden>
             <div><h3 id="operatorModeTitle">서비스 상태</h3><span id="operatorModeBadge" role="status" class="operator-badge"></span></div>
             <button id="operatorModeBtn" type="button" class="btn outline"></button>
@@ -207,6 +190,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./operator-invites.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
 </body>
 </html>
