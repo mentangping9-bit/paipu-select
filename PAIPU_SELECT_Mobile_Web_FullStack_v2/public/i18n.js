@@ -2,8 +2,13 @@
 (() => {
 'use strict';
 const messages = {
+  "입장 비밀번호": {"en":"Access password","ja":"入場パスワード"},
+  "입장하기": {"en":"Enter","ja":"入場する"},
+  "닫기": {"en":"Close","ja":"閉じる"},
   "비밀번호를 입력하고 입장해 주세요.": {"en":"Enter the password to continue.","ja":"パスワードを入力して入場してください。"},
-  "작혼 공유 링크의 자동 조회는 일시 중지됐습니다.": {"en":"Direct Mahjong Soul lookups are paused.","ja":"雀魂の共有リンクからの自動取得は停止中です。"},
+  "새 작혼 패보 조회가 일시 중지됐습니다. 이전에 가져온 패보는 링크로 다시 열 수 있습니다.": {"en":"New Mahjong Soul lookups are paused. Links for previously fetched replays still work.","ja":"雀魂の新規牌譜取得は停止中です。取得済みの牌譜はリンクで再度開けます。"},
+  "고쿠잔 또는 Miai의 결과 링크를 붙여넣어 주세요.": {"en":"Paste a completed Gokujan or Miai result link.","ja":"極雀またはMiaiの結果リンクを貼り付けてください。"},
+  "고쿠잔·Miai → NAGA 패보 변환": {"en":"Gokujan and Miai replays for NAGA", "ja":"極雀・Miai → NAGA 牌譜変換"},
   "패보 붙여넣기": {"en":"Paste a replay","ja":"牌譜を貼り付ける"},
   "패보 불러오기": {"en":"Load a replay","ja":"牌譜を読み込む"},
   "패보 링크 또는 JSON": {"en":"Replay link or JSON","ja":"牌譜リンクまたはJSON"},

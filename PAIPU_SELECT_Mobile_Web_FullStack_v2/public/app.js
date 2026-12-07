@@ -12,8 +12,7 @@ let authSnapshot=null;
 let retryUntil=0, retryTimer=0;
 function updateConvertButton(){
  const btn=$('convertUrlBtn');
- const current=$('paipuInput').value.trim();
- const remaining=privateAccess&&(sharedReportLink(current)||isLocalReplay(current))?0:Math.max(0,Math.ceil((retryUntil-Date.now())/1000));
+ const remaining=sharedMode?0:Math.max(0,Math.ceil((retryUntil-Date.now())/1000));
  btn.disabled=busy||remaining>0;
  if(busy){btn.textContent=t('패보를 가져오는 중…');return;}
  if(remaining){const time=remaining>=60?t('{n}분',{n:Math.ceil(remaining/60)}):t('{n}초',{n:remaining});btn.textContent=t('{time} 후 다시 시도',{time});return;}
@@ -35,9 +34,12 @@ let managedAccounts=false, accountSnapshot=null, authBusy=false, editing=false;
 let operatorReplay=null, operatorReplayId=0, operatorPreview=false;
 let operatorLimits=null, operatorLimitTimer=0, manualUntil=0, providerUntil=0;
 const pageParameters = new URL(location.href).searchParams;
-const operatorMode = pageParameters.get('setup') === '1';
-const mortalOnly = !operatorMode && pageParameters.get('source') === 'mortal';
 const privateAccess = document.documentElement.dataset.privateAccess === 'true';
+const scope = document.documentElement.dataset.replayScope;
+const majsoulMode = scope === 'majsoul';
+const sharedMode = scope === 'public';
+const operatorMode = scope === 'operator' || (!privateAccess && pageParameters.get('setup') === '1');
+const mortalOnly = !operatorMode && !majsoulMode && pageParameters.get('source') === 'mortal';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
 function showMaintenance(enabled){
  if(operatorMode)return;
@@ -49,7 +51,7 @@ function showMaintenance(enabled){
  if(privateAccess){
   document.body.dataset.siteMode='operation';
   $('siteMaintenance').hidden=true;
-  $('privateFetchNotice').hidden=!enabled;
+  $('privateFetchNotice').hidden=!majsoulMode||!enabled;
   return;
  }
  document.body.dataset.siteMode=enabled?'maintenance':'operation';
@@ -65,15 +67,17 @@ document.addEventListener('keydown',event=>{if(event.altKey&&event.shiftKey&&eve
 const brand=document.querySelector('.mark');
 let holdTimer=0;
 const cancelHold=()=>{clearTimeout(holdTimer);holdTimer=0;};
-brand.addEventListener('pointerdown',event=>{if(event.button!==0)return;cancelHold();holdTimer=setTimeout(openOperator,2000);});
-for(const event of ['pointerup','pointercancel','pointerleave'])brand.addEventListener(event,cancelHold);
-brand.addEventListener('contextmenu',event=>event.preventDefault());
+if(!sharedMode){
+ brand.addEventListener('pointerdown',event=>{if(event.button!==0)return;cancelHold();holdTimer=setTimeout(openOperator,2000);});
+ for(const event of ['pointerup','pointercancel','pointerleave'])brand.addEventListener(event,cancelHold);
+ brand.addEventListener('contextmenu',event=>event.preventDefault());
+}
 function alertError(message){const el=$('errorBox');el.textContent=message;el.hidden=false;}
 function clearClassicRecovery(){$('classicRecovery').hidden=true;$('classicOriginal').removeAttribute('href');}
 function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;clearClassicRecovery();}
 let toastTimer=0;
 function toast(message){const el=$('toast');el.textContent=t(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500);}
-const inputTitles={url:privateAccess?'패보 불러오기':'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
+const inputTitles={url:sharedMode?'패보 불러오기':'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
 function switchTab(to){
  mode=mortalOnly&&to==='url'?'mortal':to;
  clearError();
@@ -263,12 +267,13 @@ async function loadFromMortal(){
 async function loadFromUrl(){
  const raw=$('paipuInput').value.trim();
  if(busy)return;
- if(privateAccess){
+ if(sharedMode){
   const shared=sharedReportLink(raw);
   if(shared)return loadSharedReport(shared,raw);
   if(isLocalReplay(raw)){clearError();return importData(raw,'천봉 패보');}
+  clearError();alertError(t('고쿠잔 또는 Miai의 결과 링크를 붙여넣어 주세요.'));return;
  }
- if(isMortalLink(raw)){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
+ if(!majsoulMode&&isMortalLink(raw)){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
  if(Date.now()<retryUntil)return;
  clearError();let value;
  try{value=normalizedUrl(raw);}catch(e){alertError(i18n.error(e.message));return;}
@@ -348,23 +353,28 @@ $('mortalInput').addEventListener('input',()=>{if(!$('classicRecovery').hidden){
 $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadFromMortal();}};
 mortal.onPaste($('mortalInput'),loadFromMortal);
 if(!privateAccess)mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
-function renderPrivateReplayEntry(){
+function renderSharedReplayEntry(){
+ document.querySelector('.header-note').textContent=t('고쿠잔·Miai → NAGA 패보 변환');
  $('urlTab').textContent=t('패보 붙여넣기');
  $('replayInputLabel').textContent=t('패보 링크 또는 JSON');
  $('replayInputHint').textContent=t('고쿠잔·Miai 결과 링크, 천봉 편집기 링크, 패보 JSON을 붙여넣을 수 있습니다.');
  $('paipuInput').placeholder=t('고쿠잔·Miai 결과 링크 또는 패보 JSON');
 }
-if(privateAccess&&!operatorMode){
- const input=$('paipuInput');
- renderPrivateReplayEntry();
+if (sharedMode){
+ $('mortalTab').hidden=true;
+ showMaintenance(false);
+ renderSharedReplayEntry();
  switchTab('url');
+}
+if(sharedMode||majsoulMode){
+ const input=$('paipuInput');
  let pasteTimer=0,lastPasted='';
  function loadPastedLink(){
   clearTimeout(pasteTimer);
   pasteTimer=setTimeout(()=>{
    const value=input.value.trim();
    if(mode==='url'&&!busy&&value&&value!==lastPasted&&
-      (sharedReportLink(value)||isLocalReplay(value)||validUrl(value)||isMortalLink(value))){
+      (sharedMode?(sharedReportLink(value)||isLocalReplay(value)):validUrl(value))){
     lastPasted=value;
     loadFromUrl();
    }
@@ -709,15 +719,15 @@ async function detectKoreanProvider(){
     const data=await backend.ready();
     document.documentElement.dataset.mortalRemote=data.mortal_link_import_available===true?'ready':'paused';
     $('buildVersion').textContent=` · ${data.version||''} · ${(data.build_commit||'local').slice(0,7)}`;
-    if(mortalOnly)return;
+    if(mortalOnly||sharedMode)return;
     koreanServerReady=data.kr_fetch_available===true;
     if(!koreanServerReady){$('backendDetail').textContent=t('패보 변환 라이브러리 로딩에 실패했습니다. 서버 설치 상태를 확인해 주세요.');$('backendInfo').hidden=false;}
     await refreshAuth();
-  }catch(e){if(mortalOnly)return;if(backend.origin)showMaintenance(true);$('backendDetail').textContent=t('패보 서버가 실행되고 있지 않습니다. 웹서버로 사이트를 열어야 합니다.');$('backendInfo').hidden=false;}
+  }catch(e){if(mortalOnly||sharedMode)return;if(backend.origin)showMaintenance(true);$('backendDetail').textContent=t('패보 서버가 실행되고 있지 않습니다. 웹서버로 사이트를 열어야 합니다.');$('backendInfo').hidden=false;}
 }
 document.addEventListener('paipu-language-change',()=>{
  clearError();$('toast').hidden=true;renderServerState();
- if(privateAccess&&!operatorMode)renderPrivateReplayEntry();
+ if(sharedMode)renderSharedReplayEntry();
  if(authSnapshot)renderAuth(authSnapshot);
  updateConvertButton();
  updateMortalButton();$('inputHeading').textContent=t(inputTitles[mode]);
@@ -730,7 +740,7 @@ detectKoreanProvider();
 // Support opening this website with a replay ID in the page URL, e.g.
 // https://host.example/?paipu=261014-xxx_a123. No conversion is claimed without a provider.
 const externalPaipu = new URL(location.href).searchParams.get('paipu');
-if (externalPaipu && /^[A-Za-z0-9_-]{12,160}$/.test(externalPaipu)) {
+if (!sharedMode && externalPaipu && /^[A-Za-z0-9_-]{12,160}$/.test(externalPaipu)) {
   $('paipuInput').value='https://game.mahjongsoul.com/?paipu='+externalPaipu;
 }
 // Allow an external converter to link directly to this page with a Tenhou JSON URL in the hash.
@@ -767,5 +777,5 @@ if(classicTransfer){
  const fragment=location.hash;
  history.replaceState(history.state,'',location.pathname+location.search);
  mortal.unpackRecord(fragment).then(record=>importData(record,'모탈 분석 패보')).catch(()=>alertError(t('모탈 결과를 가져오지 못했습니다. 원본 JSON을 이용해 주세요.')));
-}else if(!operatorMode&&location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);if(mortalOnly)history.replaceState(history.state,'',location.pathname+location.search);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
+}else if(!operatorMode&&!majsoulMode&&location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);if(mortalOnly)history.replaceState(history.state,'',location.pathname+location.search);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
 })();
