@@ -19,16 +19,16 @@
     <p id="siteModeLoading" class="site-mode-loading" role="status">서버 상태를 확인하고 있습니다.</p>
     <section id="siteMaintenance" class="maintenance-card" aria-labelledby="siteMaintenanceTitle" hidden>
       <img class="maintenance-mascot" src="./assets/mascot-apology.webp" alt="" width="768" height="512">
-      <h1 id="siteMaintenanceTitle">모탈 Classic 패보 변환</h1>
-      <p>Classic 결과 주소나 국별 JSON을 붙여넣으세요. 읽어 온 국의 NAGA 제출용 URL을 바로 만듭니다.</p>
+      <h1 id="siteMaintenanceTitle">작혼 패보 → NAGA</h1>
+      <p>작혼 공유 링크를 붙여넣으면 분석할 국을 고를 수 있습니다.</p>
       <form id="mortalHomeForm" class="mortal-home-form">
-        <label for="mortalHomeInput" class="field-label">모탈 Classic 링크 또는 국별 JSON</label>
-        <div class="url-entry"><textarea id="mortalHomeInput" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="16777216" placeholder="https://mjai.ekyu.moe/report/….html"></textarea><button class="btn primary" type="submit">불러오기</button></div>
+        <label for="mortalHomeInput" class="field-label">작혼 공유 링크 또는 패보 데이터</label>
+        <div class="url-entry"><textarea id="mortalHomeInput" rows="2" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="16777216" placeholder="https://…/?paipu=…" aria-describedby="shareLookupHint"></textarea><button class="btn primary" id="mortalHomeSubmit" type="submit">불러오기</button></div>
+        <p id="mortalHomeStatus" role="status" class="hint" hidden></p>
         <p id="mortalHomeError" role="alert" class="error" hidden></p>
       </form>
       <a class="linkbtn maintenance-import" href="./?source=mortal&amp;input=file">저장한 패보 파일 열기</a>
-      <p class="hint">작혼 공유 링크 조회는 현재 중단됐습니다.</p>
-      <p class="maintenance-apology">이용에 불편을 드려 죄송합니다.</p>
+      <p id="shareLookupHint" class="hint">작혼 링크는 Ricochet에서 조회합니다.</p>
     </section>
     <section id="servicePause" class="service-pause" aria-labelledby="servicePauseTitle" hidden>
       <img src="./assets/mascot-apology.webp" alt="" width="1536" height="1024" decoding="async">
@@ -149,9 +149,9 @@
       <div id="backendInfo" class="notice" hidden><strong>연결 오류</strong><p id="backendDetail"></p></div>
       </div>
       <div id="mortalMode" class="input-content" role="tabpanel" aria-labelledby="mortalTab" hidden>
-        <label for="mortalInput" class="field-label">모탈 Classic 링크 또는 국별 JSON</label>
-        <div class="url-entry"><textarea id="mortalInput" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https://mjai.ekyu.moe/report/….html"></textarea><button type="button" id="mortalConvertBtn" class="btn primary">불러오기</button></div>
-        <p class="hint">Classic 결과 주소나 국별 JSON을 붙여넣으세요. 읽어 온 국의 NAGA 제출용 URL을 바로 만듭니다.</p>
+        <label for="mortalInput" class="field-label">작혼 공유 링크 또는 패보 데이터</label>
+        <div class="url-entry"><textarea id="mortalInput" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https://…/?paipu=…" aria-describedby="mortalLookupHint"></textarea><button type="button" id="mortalConvertBtn" class="btn primary">불러오기</button></div>
+        <p id="mortalLookupHint" class="hint">작혼 링크는 Ricochet에서 조회합니다.</p>
       </div>
       <div id="fileMode" class="input-content" role="tabpanel" aria-labelledby="fileTab" hidden><label id="dropzone" for="jsonInput" tabindex="0"><span class="upload-icon">↥</span><b>패보 파일 선택</b><small>파일을 누르거나 이곳에 끌어 놓으세요</small><span class="filetypes">.html / .json / .txt</span></label><input id="jsonInput" type="file" accept=".html,.htm,.json,.txt,.jsonl,text/html,application/json,text/plain" hidden><p class="hint">저장한 Classic 결과 HTML이나 패보 JSON을 열 수 있습니다. 파일은 이 브라우저 안에서 읽습니다.</p></div>
       <div id="errorBox" class="error" role="alert" hidden></div>
@@ -189,6 +189,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./link-utils.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./app.js"></script>
 </body>
 </html>

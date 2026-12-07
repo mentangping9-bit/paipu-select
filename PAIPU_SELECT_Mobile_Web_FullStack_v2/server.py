@@ -526,7 +526,7 @@ class Handler(SimpleHTTPRequestHandler):
         else:
             policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
         if urlsplit(self.path).path in ('/', '/index.html') and parse_qs(urlsplit(self.path).query).get('setup') != ['1']:
-            policy = policy.replace("connect-src 'self';", "connect-src 'self' https://mjai.ekyu.moe/report/ https://gh.ekyu.moe;")
+            policy = policy.replace("connect-src 'self';", "connect-src 'self' https://mjai.ekyu.moe/report/ https://gh.ekyu.moe https://ricochet.cn/api/naga/analyze_majsoul_step1;")
         self.send_header('Content-Security-Policy', policy)
         if os.getenv('PUBLIC_HTTPS') == '1':
             self.send_header('Strict-Transport-Security', 'max-age=15552000')

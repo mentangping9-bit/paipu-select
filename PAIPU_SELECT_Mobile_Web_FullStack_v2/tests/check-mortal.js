@@ -2,6 +2,7 @@ const assert=require("node:assert/strict");
 const {gzipSync}=require("node:zlib");
 const original=require("./fixture.json");
 require("../public/converter.js");
+require("../public/link-utils.js");
 require("../public/mortal-classic.js");
 require("../public/mortal-import.js");
 const p=globalThis.PaipuMortal, parser=globalThis.NagaParser;
@@ -59,6 +60,34 @@ async function check(){
  assert.equal(localURL.search,"?source=mortal");
  const localHands=parser.parseText(decodeURIComponent(localURL.hash.slice(6)));
  assert.deepEqual(localHands.map(h=>[h.roundNo,h.honba]),[1,8].map(i=>original.log[i][0].slice(0,2)));
- console.log("PASS: paste submits once, only PAIPU receives the report filename, scores and selections round-trip, previous transfer links still open");
+
+ const shareURL="https://mahjongsoul.game.yo-star.com/kr/?paipu=260414-dbec76ec-6e86-41cb-9cde-84bab7a26134_a782529436";
+ const keyboardText="작혼 패보 "+shareURL+"&tracking=test";
+ let shareCalls=0;
+ const form=new EventTarget(), shareInput=new EventTarget();
+ const shareButton={disabled:false}, shareStatus={hidden:true}, shareError={hidden:true}, next={};
+ const readSharedReplay=value=>p.readSharedReplay(value,async(path,options)=>{
+  shareCalls++;
+  assert.equal(path,"https://ricochet.cn/api/naga/analyze_majsoul_step1");
+  assert.equal(options.credentials,"omit");
+  assert.equal(options.redirect,"error");
+  assert.deepEqual(Object.fromEntries(options.body),{url:shareURL,game_index:"-1",id:"-1",ret_format:"v2",src:"mjs"});
+  return Response.json({status:1,data:urls.map(text=>({text}))});
+ });
+ runInNewContext(home,{document:{getElementById:k=>({
+  mortalHomeForm:form,mortalHomeInput:shareInput,mortalHomeError:shareError,
+  mortalHomeSubmit:shareButton,mortalHomeStatus:shareStatus,
+ })[k]},window:new EventTarget(),location:{assign:u=>next.url=u},
+ PaipuMortal:{...p,readSharedReplay},PaipuClassic:globalThis.PaipuClassic,PaipuI18n:{t:s=>s,error:s=>s},URL,encodeURIComponent});
+ const replacement=new Event("input");replacement.inputType="insertReplacementText";
+ shareInput.dispatchEvent(new Event("paste"));shareInput.value=keyboardText;shareInput.dispatchEvent(replacement);
+ shareInput.dispatchEvent(replacement);
+ await new Promise(resolve=>setTimeout(resolve,180));
+ assert.equal(shareCalls,1);
+ assert.equal(shareError.hidden,true);
+ assert.equal(shareButton.disabled,false);
+ const originalFromShare=p.localRecord(decodeURIComponent(next.url.split("#shared-replay=")[1]));
+ assert.deepEqual(originalFromShare.map(part=>part.log[0]),[original.log[1],original.log[8]]);
+ console.log("PASS: Classic and KillerDucky inputs remain compatible; a mobile replay paste makes one guest lookup and preserves the selected hands");
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});

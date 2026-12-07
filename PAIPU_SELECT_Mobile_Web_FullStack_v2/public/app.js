@@ -65,7 +65,7 @@ function clearClassicRecovery(){$('classicRecovery').hidden=true;$('classicOrigi
 function clearError(){$('errorBox').hidden=true;$('authFeedback').hidden=true;$('backendInfo').hidden=true;clearClassicRecovery();}
 let toastTimer=0;
 function toast(message){const el=$('toast');el.textContent=t(message);el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500);}
-const inputTitles={url:'작혼 패보 불러오기', mortal:'모탈 결과 불러오기', file:'패보 파일 불러오기'};
+const inputTitles={url:'작혼 패보 불러오기', mortal:'패보 불러오기', file:'패보 파일 불러오기'};
 function switchTab(to){
  mode=mortalOnly&&to==='url'?'mortal':to;
  clearError();
@@ -183,7 +183,8 @@ async function replayResponse(response){
 function updateMortalButton(){
  const button=$('mortalConvertBtn');
  button.disabled=mortalBusy;
- button.textContent=t(mortalBusy?'모탈 결과를 가져오는 중…':'불러오기');
+ button.textContent=t(!mortalBusy?'불러오기':mortal.shareReplayUrl(activeMortal)?
+  '작혼 패보를 가져오는 중…':'모탈 결과를 가져오는 중…');
 }
 let activeMortal='', queuedMortal='';
 async function loadFromMortal(){
@@ -196,6 +197,11 @@ async function loadFromMortal(){
   if(value.length>classic.maxBytes)throw Error('모탈 결과 파일이 너무 큽니다.');
   const local=mortal.localRecord(value);
   if(local){const instant=!/^https?:/i.test(value);importData(local,instant?'모탈 Classic 패보':'천봉 URL 패보',instant);return;}
+  if(!operatorMode&&mortal.shareReplayUrl(value)){
+   const record=await mortal.readSharedReplay(value);
+   if($('mortalInput').value.trim()===value&&mode==='mortal')importData(record,'작혼 공유 패보');
+   return;
+  }
   const classicUrl=classic.url(value);
   const saved=classicUrl&&mortal.readSavedClassic(classicUrl);
   if(saved){importData(saved,'모탈 Classic 패보',true);return;}
@@ -695,6 +701,15 @@ if(classicTransfer){
  history.replaceState(history.state,'',location.pathname+location.search);
  $('mortalInput').value=source;
  loadFromMortal();
+}else if(mortalOnly&&location.hash.startsWith('#shared-replay=')){
+ const fragment=location.hash;
+ history.replaceState(history.state,'',location.pathname+location.search);
+ try{
+  if(fragment.length>524320)throw Error('링크 목록이 너무 큽니다. 파일에서 열어 주세요.');
+  const record=mortal.localRecord(decodeURIComponent(fragment.slice('#shared-replay='.length)));
+  if(!record)throw Error('대국 기록을 찾지 못했습니다.');
+  importData(record,'작혼 공유 패보');
+ }catch(e){alertError(i18n.error(e.message));}
 }else if(mortalOnly&&location.hash.startsWith(mortal.transferPrefix)){
  const fragment=location.hash;
  history.replaceState(history.state,'',location.pathname+location.search);

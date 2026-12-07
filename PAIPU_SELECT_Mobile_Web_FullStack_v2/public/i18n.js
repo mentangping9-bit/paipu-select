@@ -2,6 +2,14 @@
 (() => {
 'use strict';
 const messages = {
+  "작혼 패보 → NAGA": {"en":"Mahjong Soul replays for NAGA","ja":"雀魂の牌譜をNAGAへ"},
+  "패보 불러오기": {"en":"Load replay","ja":"牌譜を読み込む"},
+  "작혼 공유 링크를 붙여넣으면 분석할 국을 고를 수 있습니다.": {"en":"Paste a Mahjong Soul share link to pick hands for analysis.","ja":"雀魂の共有リンクを貼り付けて、解析する局を選択できます。"},
+  "작혼 공유 링크 또는 패보 데이터": {"en":"Mahjong Soul share link or replay data","ja":"雀魂の共有リンクまたは牌譜データ"},
+  "작혼 링크는 Ricochet에서 조회합니다.": {"en":"Mahjong Soul links are fetched through Ricochet.","ja":"雀魂のリンクはRicochetを通じて取得します。"},
+  "작혼 패보를 가져오지 못했습니다. 작혼에서 열리는 공유 링크인지 확인해 주세요.": {"en":"Could not fetch the replay. Check that the share link opens in Mahjong Soul.","ja":"牌譜を取得できませんでした。共有リンクが雀魂で開くか確認してください。"},
+  "작혼 패보 변환기에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.": {"en":"Could not reach the Mahjong Soul converter. Try again shortly.","ja":"雀魂の牌譜変換サービスに接続できませんでした。少し待ってから再度お試しください。"},
+  "패보 조회 요청이 많습니다. 잠시 후 다시 시도해 주세요.": {"en":"Too many replay requests. Try again shortly.","ja":"牌譜の取得リクエストが多すぎます。少し待ってから再度お試しください。"},
   "이 브라우저에 패보 저장": {"en":"Save replay in this browser","ja":"このブラウザーに牌譜を保存"},
   "저장했습니다. 같은 브라우저에서 원본 주소로 다시 열 수 있습니다.": {"en":"Saved. Paste the original link in this browser to reopen it.","ja":"保存しました。このブラウザーで元のリンクを貼り付けると再度開けます。"},
   "이 브라우저에서 패보를 저장할 수 없습니다.": {"en":"This browser could not save the replay.","ja":"このブラウザーでは牌譜を保存できません。"},

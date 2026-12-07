@@ -70,7 +70,7 @@ main{padding-top:29px}.panel{padding:0 0 30px;margin:0 0 28px;border-bottom:1px 
 .maintenance-card h1{font-size:clamp(22px,5.6vw,30px);line-height:1.35;margin:0 0 12px;color:#863c53}
 .maintenance-card p{max-width:390px;margin:12px auto 0;font-size:15px;line-height:1.7;word-break:keep-all;overflow-wrap:anywhere}
 .maintenance-card .maintenance-apology{font-size:13px;color:#76635a}
-@media(max-width:480px){.maintenance-page{padding:14px}.maintenance-card{padding:16px 18px 26px}}
+@media(max-width:480px){.maintenance-page{padding:14px;align-items:start}.maintenance-card{padding:16px 18px 26px}.maintenance-mascot{width:min(65%,195px)}}
 
 #siteMaintenance{margin:0 auto 24px}
 .site-mode-loading{display:none;text-align:center;color:#786254;margin:20px 0 42px}

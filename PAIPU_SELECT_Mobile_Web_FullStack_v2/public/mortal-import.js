@@ -12,7 +12,11 @@
  const transferPrefix='#mortal=';
  const savedPrefix='paipu:classic:';
  const editorPattern=/^https?:\/\/tenhou\.net\/[56]\/[^\s#]*#json=/i;
+ const replayConverter='https://ricochet.cn/api/naga/analyze_majsoul_step1';
+ const replayUnavailable='작혼 패보를 가져오지 못했습니다. 작혼에서 열리는 공유 링크인지 확인해 주세요.';
+ const replayBusy='패보 조회 요청이 많습니다. 잠시 후 다시 시도해 주세요.';
  let recent=null;
+ let nextShareLookup=0;
  function reportUrl(value){
   if(typeof value!=='string'||value.length>1024)throw Error(invalidLink);
   let url;try{url=new URL(value.trim());}catch{throw Error(invalidLink);}
@@ -63,6 +67,36 @@
   const links=value.split(/\s+(?=https?:\/\/tenhou\.net\/[56]\/[^\s#]*#json=)/iu);
   if(links.length>120)throw Error(tooBig);
   return links.map(link=>verifyRecord(globalThis.NagaParser.parseUrlJSON(link)));
+ }
+ function shareReplayUrl(value){
+  try{return globalThis.MajsoulShare.extract(value);}catch{return null;}
+ }
+ async function readSharedReplay(value,request=globalThis.fetch){
+  const url=shareReplayUrl(value);
+  if(!url)throw Error(replayUnavailable);
+  if(Date.now()<nextShareLookup)throw Error(replayBusy);
+  // Use the guest conversion step only. It returns the hands before any analysis order.
+  nextShareLookup=Date.now()+3000;
+  const body=new URLSearchParams({url,game_index:'-1',id:'-1',ret_format:'v2',src:'mjs'});
+  let response;
+  try{
+   response=await request(replayConverter,{
+    method:'POST',body,mode:'cors',credentials:'omit',redirect:'error',
+    referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000),
+   });
+  }catch{
+   throw Error('작혼 패보 변환기에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+  }
+  if(response.status===429)throw Error(replayBusy);
+  if(!response.ok)throw Error(replayUnavailable);
+  const result=await response.json().catch(()=>null);
+  const hands=result?.data;
+  if(result?.status!==1||!Array.isArray(hands)||!hands.length||hands.length>120)throw Error(replayUnavailable);
+  const links=hands.map(hand=>hand?.text);
+  if(!links.every(link=>typeof link==='string'&&editorPattern.test(link)))throw Error(invalidReport);
+  const parts=editorList(links.join('\n'));
+  if(parts.length!==hands.length||parts.some(part=>part.log.length!==1))throw Error(invalidReport);
+  return parts;
  }
  function localRecord(value){
   if(typeof value!=='string')return null;
@@ -153,7 +187,7 @@
   const schedule=(delay=0)=>{clearTimeout(timer);timer=setTimeout(()=>{
    const value=input.value.trim();
    if(!value||lastAuto===value)return;
-   if(!editorPattern.test(value)&&!classic.probe(value)&&!classic.url(value)){try{reportUrl(value);}catch{return;}}
+   if(!editorPattern.test(value)&&!classic.probe(value)&&!classic.url(value)&&!shareReplayUrl(value)){try{reportUrl(value);}catch{return;}}
    lastAuto=value;
    load();
   },delay);};
@@ -175,8 +209,9 @@
    // Some mobile keyboards insert a clipboard suggestion as ordinary text, with no paste event.
    // Only commit complete reports; never send a partially typed address or intermediate IME text.
    if((!e.data||e.data.length>1||e.inputType==='insertReplacementText')&&
-      (classic.url(value)||(/^[{\[]/.test(value)&&/[}\]]$/.test(value)&&value.includes('"log"'))))schedule(120);
+      (shareReplayUrl(value)||editorPattern.test(value)||classic.url(value)||
+       (/^[{\[]/.test(value)&&/[}\]]$/.test(value)&&value.includes('"log"'))))schedule(120);
   });
  }
- globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,verifyRecord,localRecord,unpackRecord,readSavedClassic,saveClassic,transferPrefix,maxBytes,onPaste});
+ globalThis.PaipuMortal=Object.freeze({reportUrl,readReport,parseReport,editorList,verifyRecord,localRecord,shareReplayUrl,readSharedReplay,unpackRecord,readSavedClassic,saveClassic,transferPrefix,maxBytes,onPaste});
 })();
