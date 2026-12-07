@@ -57,7 +57,8 @@ def safe_database_error(error):
 MAX_CIPHERTEXT_BYTES = 65536
 MAINTENANCE_KEY = 'service_maintenance'
 REPLAY_CONTROLS_KEY = 'operator_replay_controls'
-OPERATOR_KEYS = (MAINTENANCE_KEY, REPLAY_CONTROLS_KEY)
+INVITATIONS_KEY = 'invite_only_access'
+OPERATOR_KEYS = (MAINTENANCE_KEY, REPLAY_CONTROLS_KEY, INVITATIONS_KEY)
 
 
 class PostgresVault:

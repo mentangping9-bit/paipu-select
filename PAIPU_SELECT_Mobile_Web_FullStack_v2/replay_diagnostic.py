@@ -9,7 +9,8 @@ import re
 import account_usage
 
 
-def diagnose_replay(pool, admission, normalize_url, fetch, *, revision=None, url=None):
+def diagnose_replay(pool, admission, normalize_url, fetch, *, revision=None, url=None,
+                    resume_private=None):
     revision = os.getenv('PAIPU_REPLAY_DIAGNOSTIC_ID', '') if revision is None else revision
     url = os.getenv('PAIPU_REPLAY_DIAGNOSTIC_URL', '') if url is None else url
     if not revision or not url:
@@ -33,8 +34,18 @@ def diagnose_replay(pool, admission, normalize_url, fetch, *, revision=None, url
             # Deliberately don't retry even if a process stops after claiming.
             usage['replay_diagnostic_revision'] = revision
             pool.vault.save(saved)
-        result, _ = admission.run(('diagnostic', revision), 'operator-diagnostic',
-            lambda:pool.fetch(url, fetch, diagnostic_slot=slot))
+        if resume_private is None:
+            result, _ = admission.run(('diagnostic', revision), 'operator-diagnostic',
+                lambda: pool.fetch(url, fetch, diagnostic_slot=slot))
+        else:
+            # A paused private release can verify one real fetch. The ordinary
+            # admission and account holds still apply to that test.
+            result, _ = admission.run(('diagnostic', revision), 'operator-diagnostic',
+                lambda: pool.fetch(url, fetch, diagnostic_slot=slot, operator_check=True),
+                charge=False, read_cache=False, write_cache=False)
+            if result.get('log'):
+                resume_private()
+                print('Private replay enabled after direct check:', revision, flush=True)
         print('Replay diagnostic:', revision, 'slot', slot, 'success',
               'rounds', len(result.get('log', [])), flush=True)
     except Exception as error:

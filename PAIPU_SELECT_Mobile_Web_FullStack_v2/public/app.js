@@ -36,12 +36,19 @@ let operatorLimits=null, operatorLimitTimer=0, manualUntil=0, providerUntil=0;
 const pageParameters = new URL(location.href).searchParams;
 const operatorMode = pageParameters.get('setup') === '1';
 const mortalOnly = !operatorMode && pageParameters.get('source') === 'mortal';
+const inviteOnly = document.documentElement.dataset.inviteOnly === 'true';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
 function showMaintenance(enabled){
  if(operatorMode)return;
  if(mortalOnly){
   document.body.dataset.siteMode='mortal';
   $('siteMaintenance').hidden=true;
+  return;
+ }
+ if(inviteOnly){
+  document.body.dataset.siteMode='operation';
+  $('siteMaintenance').hidden=true;
+  $('privateFetchNotice').hidden=!enabled;
   return;
  }
  document.body.dataset.siteMode=enabled?'maintenance':'operation';
@@ -136,11 +143,11 @@ function renderRounds(){
 }
 function selectionChanged(){
  $('resultPanel').hidden=true;renderRounds();
- if(instantOutput&&chosen.size)buildOutput(false);
+ if((instantOutput||inviteOnly)&&chosen.size)buildOutput(false);
  else if(!chosen.size){$('outputArea').value='';updateTextView('');}
 }
 function setChosen(predicate){chosen=new Set(rounds.filter(predicate).map(v=>v.id));selectionChanged();}
-$('anonymousCheck').addEventListener('change',()=>{if(instantOutput&&chosen.size)buildOutput(false);});
+$('anonymousCheck').addEventListener('change',()=>{if((instantOutput||inviteOnly)&&chosen.size)buildOutput(false);});
 function buildOutput(scroll=true){if(chosen.size===0)return;$('copyCheckInput').value='';$('copyCheckStatus').textContent='';let output=parser.urlsForSelection(rounds,chosen,$('anonymousCheck').checked);$('outputArea').value=output;updateTextView(output);$('roundPanel').hidden=false;$('resultPanel').hidden=false;$('resultSummary').textContent=t('✓ 선택한 {n}개 국의 URL을 만들었습니다.',{n:chosen.size});const selected=rounds.filter(v=>chosen.has(v.id));const incomplete=selected.filter(v=>v.incompleteWin).length;const recovered=selected.filter(v=>v.recoveredWin&&!v.incompleteWin).length;const notes=[];if(recovered)notes.push(t('{n}개 국의 타점을 원본 점수 증감에서 복원했습니다. 원본에 없는 부수·판수·역은 추가하지 않았습니다.',{n:recovered}));if(incomplete)notes.push(t("{n}개 국은 원본의 점수 정보가 부족하거나 특수 정산을 확정할 수 없어 종료 기록을 '不明'으로 표기했습니다.",{n:incomplete}));$('convertWarnings').hidden=!notes.length;$('convertWarnings').textContent=notes.join(' ');if(scroll!==false)$('resultPanel').scrollIntoView({behavior:'smooth',block:'start'});}
 async function readFile(f,original=null){
  clearError();if(!f)return;
@@ -173,6 +180,7 @@ function renderQueue(data){
 async function replayResponse(response){
  const data=await response.json().catch(()=>({}));
  if(!response.ok){
+  if(data.code==='INVITE_REQUIRED')location.replace('/join');
    if(data.code==='SERVICE_MAINTENANCE')showMaintenance(true);
   if(response.status===429||response.status===503)setReplayCooldown(data,response);
   if(response.status===401)await refreshAuth();
@@ -313,6 +321,27 @@ $('mortalInput').addEventListener('input',()=>{if(!$('classicRecovery').hidden){
 $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();loadFromMortal();}};
 mortal.onPaste($('mortalInput'),loadFromMortal);
 mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
+if(inviteOnly&&!operatorMode){
+ const input=$('paipuInput');
+ let pasteTimer=0,lastPasted='';
+ function loadPastedLink(){
+  clearTimeout(pasteTimer);
+  pasteTimer=setTimeout(()=>{
+   const value=input.value.trim();
+   if(mode==='url'&&!busy&&value!==lastPasted&&validUrl(value)){
+    lastPasted=value;
+    loadFromUrl();
+   }
+  },120);
+ }
+ input.addEventListener('paste',loadPastedLink);
+ input.addEventListener('input',event=>{
+  if(input.value.trim()!==lastPasted)lastPasted='';
+  if(!event.isComposing&&(event.inputType==='insertFromPaste'||
+     event.inputType==='insertReplacementText'||event.data?.length>1||
+     (!event.data&&(!event.inputType||event.inputType==='insertText'))))loadPastedLink();
+ });
+}
 if(mortalOnly){
  $('urlTab').hidden=true;
  showMaintenance(true);
@@ -562,7 +591,9 @@ async function readAccounts(preferred){
  const key=$('operatorKeyInput').value;
  const data=await api('/api/auth/accounts');
  if(key!==$('operatorKeyInput').value)return false;
- renderAccounts(data, preferred);return true;
+ renderAccounts(data, preferred);
+ if(inviteOnly)await globalThis.PaipuOperatorInvites.open(api,authError,toast);
+ return true;
 }
 async function refreshAccounts(){
  if(!serviceSetup||editing)return;
@@ -575,6 +606,7 @@ async function refreshAccounts(){
 $('accountStatusBtn').onclick=refreshAccounts;
 $('operatorKeyInput').addEventListener('keydown',event=>{if(event.key==='Enter'&&!$('accountStatusBtn').disabled)refreshAccounts();});
 $('operatorKeyInput').addEventListener('input',()=>{
+ globalThis.PaipuOperatorInvites?.reset();
  accountSnapshot=null;clearError();hidePendingCode();globalThis.PaipuOperatorDashboard.clear();
  operatorReplayId++;operatorReplay=null;clearOperatorPreview();$('operatorReplayForm').reset();renderOperatorReplay();
  renderOperatorLimits(null);$('operatorLimitPanel').open=false;$('operatorPauseForm').reset();
@@ -699,5 +731,5 @@ if(classicTransfer){
  const fragment=location.hash;
  history.replaceState(history.state,'',location.pathname+location.search);
  mortal.unpackRecord(fragment).then(record=>importData(record,'모탈 분석 패보')).catch(()=>alertError(t('모탈 결과를 가져오지 못했습니다. 원본 JSON을 이용해 주세요.')));
-}else if(location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);if(mortalOnly)history.replaceState(history.state,'',location.pathname+location.search);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
+}else if(!operatorMode&&location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);if(mortalOnly)history.replaceState(history.state,'',location.pathname+location.search);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
 })();
