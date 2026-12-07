@@ -117,6 +117,7 @@ function importData(data,title,instant=false){
   const name=Array.isArray(dataObj)?dataObj[0]?.name:dataObj?.name;
   $('matchNames').textContent=Array.isArray(name)?name.join(' · '):'';
   $('errorBox').hidden=true;
+  $('epsilonError').hidden=true;
   renderRounds();
   if(instant)buildOutput(false);
   $(instant&&rounds.length===1?'resultPanel':'roundPanel').scrollIntoView({behavior:'smooth',block:'start'});
@@ -322,8 +323,26 @@ function updateTextView(text){
 }
 function saveJSON(){
  const selected=parser.jsonForSelection(rounds,chosen,$('anonymousCheck').checked);
- const blob=new Blob([JSON.stringify(selected.length===1?selected[0]:selected,null,2)],{type:'application/json;charset=utf-8'});
- const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='PAIPU_selected_rounds.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ downloadReplayFile(JSON.stringify(selected.length===1?selected[0]:selected,null,2),'application/json','PAIPU_selected_rounds.json');
+}
+function downloadReplayFile(text,type,name){
+ const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download=name;link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function saveEpsilonJSONL(){
+ const match=rounds, button=$('epsilonDownloadBtn'), error=$('epsilonError');
+ error.hidden=true;
+ button.disabled=true;
+ button.textContent=t('JSONL 변환 중…');
+ try{
+  const text=await globalThis.PaipuEpsilon.convert(match,$('anonymousCheck').checked);
+  if(rounds===match)downloadReplayFile(text,'application/x-ndjson','PAIPU_Epsilon.jsonl');
+ }catch(failure){
+  if(rounds===match){error.textContent=t('JSONL 변환에 실패했습니다.')+' '+i18n.error(failure.message);error.hidden=false;}
+ }finally{
+  button.disabled=false;button.textContent=t('Epsilon-Prism용 전체 JSONL 저장');
+ }
 }
 async function openNaga(){
  // Keep focus until copying finishes. Same-tab navigation also works after
@@ -333,10 +352,11 @@ async function openNaga(){
  location.assign('https://naga.dmv.nico/naga_report/order_form/?show_tab=1');
  return true;
 }
-function saveOutput(){const url=URL.createObjectURL(new Blob([$('outputArea').value],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='NAGA_selected_rounds.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function saveOutput(){downloadReplayFile($('outputArea').value,'text/plain','NAGA_selected_rounds.txt');}
 window.addEventListener('pagehide',()=>{$('operatorKeyInput').value='';});
 $('nagaBtn').onclick=openNaga;
 $('jsonDownloadBtn').onclick=saveJSON;
+$('epsilonDownloadBtn').onclick=saveEpsilonJSONL;
 $('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('file');$('convertUrlBtn').onclick=loadFromUrl;const zone=$('dropzone');zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('jsonInput').click();}};zone.ondragover=e=>{e.preventDefault();zone.classList.add('hover');};zone.ondragleave=()=>zone.classList.remove('hover');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('hover');readFile(e.dataTransfer?.files?.[0]);};
 $('jsonInput').onchange=e=>readFile(e.target.files?.[0],$('classicOriginal').getAttribute('href'));
 $('mortalTab').onclick=()=>switchTab('mortal');

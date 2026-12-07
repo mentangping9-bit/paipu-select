@@ -67,7 +67,8 @@ PRIVATE_REPLAY_PATH = '/majsoul'
 ACCESS_REQUIRED = {'code': 'ACCESS_REQUIRED', 'error': '비밀번호를 입력하고 입장해 주세요.'}
 private_access = PrivateAccess(os.getenv('PAIPU_PRIVATE_ACCESS_SECRET', ''))
 STATIC_PATHS = {'/mortal-classic.js', '/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
-STATIC_PATHS.add('/private-access.js')
+STATIC_PATHS.update({'/private-access.js', '/epsilon-jsonl.js', '/epsilon-convlog.js',
+                     '/epsilon-convlog_bg.wasm', '/assets/convlog-LICENSE.txt'})
 VISITOR_COOKIE = 'ps_visitor'
 VISITOR_SIGNING_KEY = secrets.token_bytes(32)
 REPLAY_QUEUE_ENABLED = os.getenv('PAIPU_REPLAY_QUEUE_ENABLED', 'true').strip().lower() not in ('0', 'false', 'off')
@@ -534,6 +535,8 @@ class Handler(SimpleHTTPRequestHandler):
             policy = "default-src 'none'; img-src data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
         else:
             policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+        if urlsplit(self.path).path in ('/', '/index.html', PRIVATE_REPLAY_PATH):
+            policy = policy.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")
         if not PRIVATE_ACCESS and urlsplit(self.path).path in ('/', '/index.html') and parse_qs(urlsplit(self.path).query).get('setup') != ['1']:
             policy = policy.replace("connect-src 'self';", "connect-src 'self' https://mjai.ekyu.moe/report/ https://gh.ekyu.moe;")
         self.send_header('Content-Security-Policy', policy)
@@ -705,7 +708,7 @@ class Handler(SimpleHTTPRequestHandler):
             html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js',
                      'converter.js', 'mortal-classic.js', 'mortal-import.js', 'mortal-home.js', 'link-utils.js',
-                     'i18n.js', 'styles.css', 'private-access.js'):
+                     'i18n.js', 'styles.css', 'private-access.js', 'epsilon-jsonl.js'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
         raw = html.encode('utf-8')
         self.send_response(200)
@@ -759,7 +762,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.16.6',
+                                  'version': '3.16.7',
                                   'private_access': PRIVATE_ACCESS,
                                   'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
