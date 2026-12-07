@@ -1,0 +1,20 @@
+[package]
+name = "paipu-epsilon-jsonl"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+convlog = { git = "https://github.com/Equim-chan/mjai-reviewer.git", rev = "2dc5ec5c8b28517cfb45f57eb21536d9a8f67aa9" }
+serde_json = "1"
+wasm-bindgen = "=0.2.130"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

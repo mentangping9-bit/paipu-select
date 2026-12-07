@@ -179,6 +179,8 @@
       <div class="tools"><button id="allBtn" type="button" class="chip">전체</button><button id="eastBtn" type="button" class="chip">동국</button><button id="southBtn" type="button" class="chip">남국</button><button id="noneBtn" type="button" class="chip">해제</button></div>
       <div class="round-columns" aria-hidden="true"><span>국</span><span>결과 · 점수</span></div><div id="roundList" class="round-grid"></div>
       <label class="option-line"><input type="checkbox" id="anonymousCheck"><span>플레이어 닉네임 익명화</span></label>
+      <div class="result-actions"><button id="epsilonDownloadBtn" class="btn outline" type="button">Epsilon-Prism용 전체 JSONL 저장</button></div>
+      <p id="epsilonError" class="error" role="alert" hidden></p>
       <div class="selection-action"><div class="summary-line"><span>선택한 국 <strong id="summaryCount">0</strong>개</span><span><strong id="costCount">0</strong>개 국의 URL 생성</span></div>
       <button id="generateBtn" class="btn primary full" type="button" disabled>NAGA용 패보 생성</button></div>
     </section>
@@ -200,6 +202,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./private-access.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./private-access.js"></script><script src="./epsilon-jsonl.js"></script><script src="./app.js"></script>
 </body>
 </html>

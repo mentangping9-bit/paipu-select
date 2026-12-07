@@ -2,6 +2,13 @@
 (() => {
 'use strict';
 const messages = {
+  "Epsilon-Prism용 전체 JSONL 저장": {"en":"Save full JSONL for Epsilon-Prism","ja":"Epsilon-Prism用の全局JSONLを保存"},
+  "JSONL 변환 중…": {"en":"Converting JSONL…","ja":"JSONLに変換中…"},
+  "JSONL 변환에 실패했습니다.": {"en":"Couldn't convert the replay to JSONL.","ja":"JSONLに変換できませんでした。"},
+  "JSONL 변환기를 불러오지 못했습니다.": {"en":"Couldn't load the JSONL converter.","ja":"JSONL変換機を読み込めませんでした。"},
+  "JSONL로 변환할 패보가 너무 큽니다.": {"en":"This replay is too large to convert to JSONL.","ja":"牌譜が大きすぎてJSONLに変換できません。"},
+  "한 대국의 패보를 불러와 주세요.": {"en":"Load the replay of a single match.","ja":"1対局分の牌譜を読み込んでください。"},
+  "화료 기록이 빠진 국은 JSONL로 변환할 수 없습니다.": {"en":"A round is missing its win details and cannot be converted to JSONL.","ja":"和了記録が欠けている局をJSONLに変換できません。"},
   "입장 비밀번호": {"en":"Access password","ja":"入場パスワード"},
   "입장하기": {"en":"Enter","ja":"入場する"},
   "닫기": {"en":"Close","ja":"閉じる"},

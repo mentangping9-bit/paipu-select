@@ -72,6 +72,10 @@
       }
       const ruleDisp = String(entry.meta.rule?.disp || '');
       if (/三人|三麻|サンマ/.test(ruleDisp)) throw new Error('NAGA는 3인 마작 패보를 분석하지 못합니다.');
+      const source = {
+        name: Array.isArray(entry.meta.name) ? entry.meta.name.map(String) : ['East', 'South', 'West', 'North'],
+        rule: isObj(entry.meta.rule) ? entry.meta.rule : {aka: 1},
+      };
       for (const round of entry.rounds) {
         const no = round[0][0];
         const honba = Number(round[0][1] || 0);
@@ -82,6 +86,7 @@
         const incompleteWin = isIncompleteWin(repaired.round);
         all.push({ id: all.length, label, honba, result: String(outcome),
           url: buildUrl(meta, repaired.round), roundNo: no, incompleteWin,
+          source, sourceLog: repaired.round,
           recoveredWin: repaired.recovered,
           scoreSummary: winSummary(repaired.round, meta.name) });
       }
