@@ -2,6 +2,18 @@
 (() => {
 'use strict';
 const messages = {
+  "오늘 이용 통계": {"en":"Today's usage","ja":"本日の利用状況"},
+  "이용 통계를 불러오지 못했습니다.": {"en":"Couldn't load usage statistics.","ja":"利用統計を取得できませんでした。"},
+  "KST 기준": {"en":"KST","ja":"韓国時間（KST）"},
+  "순 방문 브라우저": {"en":"Unique browsers","ja":"ユニークブラウザー数"},
+  "패보 출처": {"en":"Replay source","ja":"牌譜の種類"},
+  "입력 시도": {"en":"Attempts","ja":"入力件数"},
+  "불러오기 성공": {"en":"Loaded","ja":"読み込み成功"},
+  "작혼": {"en":"Mahjong Soul","ja":"雀魂"},
+  "고쿠잔": {"en":"Gokujan","ja":"極雀"},
+  "천봉 링크": {"en":"Tenhou link","ja":"天鳳リンク"},
+  "패보 JSON": {"en":"Replay JSON","ja":"牌譜JSON"},
+  "모탈": {"en":"Mortal","ja":"Mortal"},
   "Epsilon-Prism용 전체 JSONL 저장": {"en":"Save full JSONL for Epsilon-Prism","ja":"Epsilon-Prism用の全局JSONLを保存"},
   "JSONL 변환 중…": {"en":"Converting JSONL…","ja":"JSONLに変換中…"},
   "JSONL 변환에 실패했습니다.": {"en":"Couldn't convert the replay to JSONL.","ja":"JSONLに変換できませんでした。"},

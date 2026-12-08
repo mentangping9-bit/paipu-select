@@ -130,6 +130,10 @@ html[data-private-access="true"] .service-notice{display:none}
 
 html[data-mortal-remote="ready"] [data-mortal-paused]{display:none!important}
 
+.usage-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.usage-table th,.usage-table td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+.usage-table th:first-child{text-align:left}
+
 .contact-badge {
  display: block;
  width: min(100%, 320px);

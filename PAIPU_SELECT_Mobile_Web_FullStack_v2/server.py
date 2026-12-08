@@ -28,6 +28,7 @@ from contextlib import nullcontext
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from service_account import ServiceAccount, SessionVault, SlotVault, AccountPool, AccountsCooling, MAX_ACCOUNTS
 from postgres_vault import PostgresVault, VaultBusy, VaultCorrupt, VaultUnavailable
+from daily_usage import DailyUsage
 from operator_config import AccountChanged, AccountRegistry, MaintenanceMode, ServiceMode
 from replay_admission import ReplayAdmission, ReplayLimited, ReplayQueue
 from replay_policy import (PER_MINUTE, MIN_INTERVAL, ACCOUNT_REST, CIRCUIT_REST, LOCKED_THRESHOLD,
@@ -68,7 +69,8 @@ ACCESS_REQUIRED = {'code': 'ACCESS_REQUIRED', 'error': '비밀번호를 입력�
 private_access = PrivateAccess(os.getenv('PAIPU_PRIVATE_ACCESS_SECRET', ''))
 STATIC_PATHS = {'/mortal-classic.js', '/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
 STATIC_PATHS.update({'/epsilon-jsonl.js', '/epsilon-convlog.js',
-                     '/epsilon-convlog_bg.wasm', '/assets/convlog-LICENSE.txt', '/assets/discord-contact.webp'})
+                     '/epsilon-convlog_bg.wasm', '/assets/convlog-LICENSE.txt', '/assets/discord-contact.webp',
+                     '/usage.js'})
 VISITOR_COOKIE = 'ps_visitor'
 VISITOR_SIGNING_KEY = secrets.token_bytes(32)
 REPLAY_QUEUE_ENABLED = os.getenv('PAIPU_REPLAY_QUEUE_ENABLED', 'true').strip().lower() not in ('0', 'false', 'off')
@@ -175,9 +177,11 @@ if isinstance(service_account.vault, SlotVault):
 else:
     service_pool = AccountPool([service_account] + [configure_service_account(slot) for slot in range(2, MAX_ACCOUNTS+1)
                                if os.getenv(f'PAIPU_SERVICE_EMAIL_{slot}')], load_control=True)
+daily_usage = None
 if isinstance(service_pool.vault, PostgresVault):
     from replay_store import ReplayStore
     replay_admission.durable = ReplayStore(service_pool.vault)
+    daily_usage = DailyUsage(service_pool.vault)
 
 
 def maintenance_enabled():
@@ -704,7 +708,7 @@ class Handler(SimpleHTTPRequestHandler):
             html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js',
                      'converter.js', 'mortal-classic.js', 'mortal-import.js', 'mortal-home.js', 'link-utils.js',
-                     'i18n.js', 'styles.css', 'epsilon-jsonl.js'):
+                     'i18n.js', 'styles.css', 'epsilon-jsonl.js', 'usage.js'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
         raw = html.encode('utf-8')
         self.send_response(200)
@@ -839,11 +843,26 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(status, data, **kwargs)
         if action not in ('/api/auth/send-code', '/api/auth/verify', '/api/auth/logout', '/api/auth/accounts',
                           '/api/operator/mode', '/api/operator/accounts/add', '/api/operator/accounts/delete',
-                          '/api/operator/replay-test', '/api/operator/replay-limits',
+                          '/api/operator/replay-test', '/api/operator/replay-limits', '/api/operator/usage',
+                          '/api/usage/event',
                           '/api/access/login', '/api/convert', MORTAL_IMPORT_PATH, REPORT_IMPORT_PATH):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         try:
             body = self._read_request()
+            if action in ('/api/usage/event', '/api/operator/usage'):
+                if operator_action and not self._operator_authorized(required=True):
+                    return self.json_reply(403, {'code': 'OPERATOR_AUTH_REQUIRED',
+                                                 'error': '운영자 인증키가 필요합니다.'})
+                if daily_usage is None:
+                    return self.json_reply(503, {'error': '이용 통계 저장소가 설정되지 않았습니다.'})
+                try:
+                    if operator_action:
+                        return self.json_reply(200, daily_usage.today())
+                    _throttle('usage:events', 360, 60)
+                    daily_usage.record(body)
+                except (VaultBusy, VaultUnavailable) as error:
+                    return self.json_reply(503, {'error': str(error)})
+                return self.json_reply(200, {'ok': True})
             if action == '/api/access/login':
                 return self._log_in(body)
             if action == REPORT_IMPORT_PATH:
