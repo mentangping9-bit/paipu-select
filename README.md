@@ -5,6 +5,24 @@ The single application directory is `PAIPU_SELECT_Mobile_Web_FullStack_v2`.
 Both `python server.py` from the repository root and from that directory start
 that same application. Render currently uses that directory as its Root Directory.
 
+## License
+
+PAIPU SELECT's original source code and documentation are licensed under the
+[MIT License](LICENSE). The project name, wordmark, mascot, favicon, and contact
+artwork are outside this grant.
+
+Bundled third-party materials retain their own licenses and notices:
+
+- [Mahjong Replay Converter](PAIPU_SELECT_Mobile_Web_FullStack_v2/paipu_vendor/NOTICE.md)
+  and the [converter test fixture](PAIPU_SELECT_Mobile_Web_FullStack_v2/tests/LICENSE-converter-fixture)
+  each have their own MIT notices.
+- The bundled convlog JavaScript and WebAssembly are licensed under
+  [Apache 2.0](PAIPU_SELECT_Mobile_Web_FullStack_v2/public/assets/convlog-LICENSE.txt).
+- The fonts retain the licenses for
+  [NanumSquareRound](PAIPU_SELECT_Mobile_Web_FullStack_v2/public/assets/NanumSquareRound-LICENSE.txt),
+  [Nunito](PAIPU_SELECT_Mobile_Web_FullStack_v2/public/assets/Nunito-OFL.txt),
+  and [Zen Maru Gothic](PAIPU_SELECT_Mobile_Web_FullStack_v2/public/assets/ZenMaruGothic-OFL.txt).
+
 ## Run
 
     python -m pip install -r requirements.txt
