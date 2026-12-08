@@ -129,3 +129,10 @@ html[data-private-access="true"] .service-notice{display:none}
 }
 
 html[data-mortal-remote="ready"] [data-mortal-paused]{display:none!important}
+
+.contact-badge {
+ display: block;
+ width: min(100%, 320px);
+ height: auto;
+ margin: 12px auto 0;
+}
