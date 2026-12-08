@@ -34,6 +34,14 @@ Render's old extra install command is redundant; the bundled namespace prevents
 it from replacing the reviewed helpers. The tracked render.yaml pins that extra
 installation for future blueprint syncs.
 
+## Usage statistics
+
+For daily operator statistics on a PostgreSQL-backed deployment, apply
+[`sql/daily_usage.sql`](PAIPU_SELECT_Mobile_Web_FullStack_v2/sql/daily_usage.sql).
+The operator dashboard shows unique browsers and replay load attempts and
+successes by source for the current day in Korea. Statistics start at
+deployment and store neither replay contents nor IP addresses.
+
 ## Verification
 
 See `PAIPU_SELECT_Mobile_Web_FullStack_v2/AUTH_REVIEW.md` for exact verified and

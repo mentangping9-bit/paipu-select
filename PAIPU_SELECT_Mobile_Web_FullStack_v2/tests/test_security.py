@@ -45,6 +45,36 @@ def request(port, path, data=None, headers=None, method=None):
     return status, response_headers, content
 
 
+def test_usage_requires_operator_key_to_read_and_rejects_cross_site_events(endpoint, monkeypatch):
+    from daily_usage import usage_event
+
+    def record(body):
+        events.append(usage_event(body, '2026-12-09'))
+
+    events = []
+    totals = {'day': '2026-12-09', 'visitors': 1, 'sources': {}}
+    monkeypatch.setattr(server, 'OPERATOR_KEY', KEY)
+    monkeypatch.setattr(server, 'daily_usage', SimpleNamespace(record=record, today=lambda: totals))
+    assert request(endpoint, '/api/operator/usage', {})[0] == 403
+    assert request(endpoint, '/api/operator/usage', method='GET')[0] == 404
+    assert request(endpoint, '/api/operator/usage', {}, {'X-Paipu-Operator-Key': 'wrong'})[0] == 403
+    status, _, response = request(endpoint, '/api/operator/usage', {}, {'X-Paipu-Operator-Key': KEY})
+    assert status == 200 and json.loads(response) == totals
+
+    path = '/api/usage/event'
+    replay = {'source': 'miai', 'success': True}
+    assert request(endpoint, path, replay, {'Origin': 'https://elsewhere.example'})[0] == 400
+    assert request(endpoint, path, {'source': 'miai', 'success': 1})[0] == 400
+    assert request(endpoint, path, replay)[0] == 200
+    browser = 'a' * 32
+    visit = {'source': 'visit', 'browser': browser}
+    assert request(endpoint, path, visit)[0] == 200
+    assert events[0] == ('2026-12-09', 'miai', '', 1)
+    assert events[1] == usage_event(visit, '2026-12-09')
+    assert browser not in events[1][2] and len(events[1][2]) == 64
+    assert events[1][2] != usage_event(visit, '2026-12-10')[2]
+
+
 def test_operator_management_is_protected_without_disabling_public_replay(endpoint):
     owner = ServiceAccount('owner@example.com', 'kr', server.Session)
     owner.enroll(server.Session(0, 0, email='owner@example.com', uid='secret-user',

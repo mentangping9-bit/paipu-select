@@ -71,6 +71,25 @@
       <section class="auth-box operator-panel" id="authPanel" hidden>
         <div class="operator-heading"><div><h2>운영자 대시보드</h2><small id="authStatus"></small></div></div>
         <div id="operatorAccess" hidden><label for="operatorKeyInput" class="field-label">운영자 인증키</label><div class="operator-unlock"><input id="operatorKeyInput" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="운영자 인증키"><button id="accountStatusBtn" type="button" class="btn outline">조회·새로고침</button></div></div>
+        <section id="operatorUsage" class="operator-block" aria-labelledby="operatorUsageTitle" hidden>
+          <h3 id="operatorUsageTitle">오늘 이용 통계</h3>
+          <p id="operatorUsageError" role="status" hidden>이용 통계를 불러오지 못했습니다.</p>
+          <div id="operatorUsageData" hidden>
+            <p><time id="operatorUsageDay"></time> · <span>KST 기준</span></p>
+            <p><span>순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
+            <table class="usage-table">
+              <thead><tr><th scope="col">패보 출처</th><th scope="col">입력 시도</th><th scope="col">불러오기 성공</th></tr></thead>
+              <tbody>
+                <tr data-usage-source="majsoul"><th scope="row">작혼</th><td></td><td></td></tr>
+                <tr data-usage-source="miai"><th scope="row">Miai</th><td></td><td></td></tr>
+                <tr data-usage-source="gokujan"><th scope="row">고쿠잔</th><td></td><td></td></tr>
+                <tr data-usage-source="tenhou"><th scope="row">천봉 링크</th><td></td><td></td></tr>
+                <tr data-usage-source="json"><th scope="row">패보 JSON</th><td></td><td></td></tr>
+                <tr data-usage-source="mortal"><th scope="row">모탈</th><td></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
         <section id="accountUsage" hidden>
           <section id="operatorModeControls" class="operator-mode-card operator-block" aria-labelledby="operatorModeTitle" hidden>
             <div><h3 id="operatorModeTitle">서비스 상태</h3><span id="operatorModeBadge" role="status" class="operator-badge"></span></div>
@@ -200,6 +219,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./epsilon-jsonl.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./usage.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./epsilon-jsonl.js"></script><script src="./app.js"></script>
 </body>
 </html>

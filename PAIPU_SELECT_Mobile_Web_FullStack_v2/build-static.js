@@ -3,7 +3,7 @@ const root=__dirname,out=path.join(root,'static-dist');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 const backend='https://paipu-select.onrender.com';
 const build=(process.env.RENDER_GIT_COMMIT||'local').slice(0,12);
-const scripts=['converter.js','mortal-classic.js','mortal-import.js','mortal-home.js','link-utils.js','backend.js','clipboard.js','service-status.js','operator-dashboard.js','epsilon-jsonl.js','epsilon-convlog.js','app.js'];
+const scripts=['converter.js','mortal-classic.js','mortal-import.js','mortal-home.js','usage.js','link-utils.js','backend.js','clipboard.js','service-status.js','operator-dashboard.js','epsilon-jsonl.js','epsilon-convlog.js','app.js'];
 for(const name of ['index.html','styles.css','i18n.js',...scripts]){
  let text=fs.readFileSync(path.join(root,'public',name),'utf8');
  if(name==='index.html'){
