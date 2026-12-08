@@ -252,7 +252,7 @@ def test_private_session_expires_and_requires_the_same_password_config():
     assert access.session_id(token) is None
 
 
-def test_password_gates_majsoul_but_shared_reports_are_public(endpoint, monkeypatch):
+def test_majsoul_and_shared_reports_are_public_without_operator_access(endpoint, monkeypatch):
     password = 'local entry test password'
     access = PrivateAccess(password_config(password))
     outcome = {'log': ['replay from the shared conversion service']}
@@ -270,14 +270,20 @@ def test_password_gates_majsoul_but_shared_reports_are_public(endpoint, monkeypa
     for page in ('/', '/index.html'):
         status, headers, body = request(endpoint, page)
         assert status == 200 and b'data-replay-scope="public"' in body
-        assert b'id="accessForm"' in body and password.encode() not in body
+        assert b'id="accessForm"' not in body and password.encode() not in body
         assert 'X-Robots-Tag' not in headers
         assert headers['Cache-Control'] == 'no-store, private'
     for method in ('GET', 'HEAD'):
         status, headers, _ = request(endpoint, '/majsoul?setup=1', method=method)
         assert status == 303 and headers['Location'] == '/'
     assert b'operatorKeyInput' in request(endpoint, '/?setup=1')[2]
-    assert request(endpoint, '/api/convert', {'url': URL})[0] == 401
+    replay = {'url': URL}
+    assert request(endpoint, '/api/convert', replay, {'Origin': 'https://elsewhere.example'})[0] == 400
+    assert request(endpoint, '/api/convert', {'url':'https://elsewhere.example/?paipu='+'a'*32})[0] == 400
+    assert not fetches
+    status, headers, payload = request(endpoint, '/api/convert', replay)
+    assert status == 200 and headers['X-Paipu-Source'] == 'ricochet'
+    assert json.loads(payload) == outcome and fetches == [URL]
     assert request(endpoint, '/api/convert/status?job=' + 'a'*32)[0] == 401
     assert request(endpoint, '/api/mortal/import', {'report':'example'})[0] == 401
     report = {'url':'https://gokujan.com/review/'+'a'*16}
@@ -285,7 +291,6 @@ def test_password_gates_majsoul_but_shared_reports_are_public(endpoint, monkeypa
     assert request(endpoint, '/api/reports/import', report, {'Origin': 'https://elsewhere.example'})[0] == 400
     assert request(endpoint, '/api/invites/redeem', {'code':'a'*32})[0] == 404
     assert request(endpoint, '/api/operator/invites', {'action':'issue'})[0] == 404
-    assert not fetches
 
     assert request(endpoint, '/api/access/login', {'password':password}, {'Origin':'https://wrong.example'})[0] == 400
     status, headers, _ = request(endpoint, '/api/access/login', {'password':'wrong password'})
@@ -294,17 +299,13 @@ def test_password_gates_majsoul_but_shared_reports_are_public(endpoint, monkeypa
     assert status == 200 and json.loads(body) == {'ok': True}
     assert 'HttpOnly; Secure; SameSite=Lax' in headers['Set-Cookie']
     guest = {'Cookie': headers['Set-Cookie'].split(';', 1)[0]}
-    assert b'data-replay-session="ready"' in request(endpoint, '/', headers=guest)[2]
-    status, page_headers, private_page = request(endpoint, '/majsoul', headers=guest)
-    assert status == 200 and b'data-replay-scope="majsoul"' in private_page
-    assert page_headers['X-Robots-Tag'] == 'noindex, nofollow'
+    status, page_headers, _ = request(endpoint, '/majsoul', headers=guest)
+    assert status == 303 and page_headers['Location'] == '/'
     assert 'ricochet.cn' not in page_headers['Content-Security-Policy']
     assert request(endpoint, '/api/auth/accounts', {}, guest)[0] == 403
     assert request(endpoint, '/api/convert', report, guest)[0] == 400
-    status, response_headers, payload = request(endpoint, '/api/convert', {'url':URL}, guest)
-    assert status == 200 and response_headers['X-Paipu-Source'] == 'ricochet'
-    assert json.loads(payload) == outcome and fetches == [URL]
+    assert fetches == [URL]
     monkeypatch.setattr(server, 'private_access', PrivateAccess(''))
-    assert request(endpoint, '/api/convert', {'url':URL}, guest)[0] == 401
+    assert request(endpoint, '/api/convert', replay)[0] == 200
     assert request(endpoint, '/api/access/login', {'password':password})[0] == 503
     assert request(endpoint, '/majsoul', headers=guest)[0] == 303
