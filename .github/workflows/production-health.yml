@@ -1,0 +1,34 @@
+name: PAIPU SELECT production health
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/production-health.yml']
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: paipu-production-health
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the live health endpoint
+        shell: bash
+        run: |
+          for attempt in {1..5}; do
+            if curl --fail --silent --show-error --max-time 15 \
+              https://paipu-select.onrender.com/api/health |
+              jq -e 'type == "object" and .status == "ok"' >/dev/null; then
+              echo "PAIPU SELECT is healthy (attempt $attempt)"
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then sleep 12; fi
+          done
+          echo "PAIPU SELECT did not return a healthy JSON response" >&2
+          exit 1
