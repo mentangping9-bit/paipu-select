@@ -63,11 +63,11 @@ SESSION_LIMIT = 1500
 OPERATOR_KEY = os.getenv('PAIPU_OPERATOR_KEY', '')
 PRIVATE_ACCESS = os.getenv('PAIPU_PRIVATE_ACCESS') == '1' or os.getenv('PAIPU_INVITE_ONLY') == '1'
 ACCESS_COOKIE = 'ps_access'
-PRIVATE_REPLAY_PATH = '/majsoul'
+LEGACY_REPLAY_PATH = '/majsoul'
 ACCESS_REQUIRED = {'code': 'ACCESS_REQUIRED', 'error': '비밀번호를 입력하고 입장해 주세요.'}
 private_access = PrivateAccess(os.getenv('PAIPU_PRIVATE_ACCESS_SECRET', ''))
 STATIC_PATHS = {'/mortal-classic.js', '/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
-STATIC_PATHS.update({'/private-access.js', '/epsilon-jsonl.js', '/epsilon-convlog.js',
+STATIC_PATHS.update({'/epsilon-jsonl.js', '/epsilon-convlog.js',
                      '/epsilon-convlog_bg.wasm', '/assets/convlog-LICENSE.txt'})
 VISITOR_COOKIE = 'ps_visitor'
 VISITOR_SIGNING_KEY = secrets.token_bytes(32)
@@ -535,7 +535,7 @@ class Handler(SimpleHTTPRequestHandler):
             policy = "default-src 'none'; img-src data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
         else:
             policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
-        if urlsplit(self.path).path in ('/', '/index.html', PRIVATE_REPLAY_PATH):
+        if urlsplit(self.path).path in ('/', '/index.html'):
             policy = policy.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")
         if not PRIVATE_ACCESS and urlsplit(self.path).path in ('/', '/index.html') and parse_qs(urlsplit(self.path).query).get('setup') != ['1']:
             policy = policy.replace("connect-src 'self';", "connect-src 'self' https://mjai.ekyu.moe/report/ https://gh.ekyu.moe;")
@@ -678,9 +678,7 @@ class Handler(SimpleHTTPRequestHandler):
         return self.json_reply(200, {'ok': True}, headers={'Set-Cookie': cookie})
 
     def _serve_index(self, path, query, *, send_body=True):
-        if path == PRIVATE_REPLAY_PATH:
-            if PRIVATE_ACCESS and self._has_access():
-                return self._serve_page('index.html', scope='majsoul', send_body=send_body)
+        if path == LEGACY_REPLAY_PATH:
             self.send_response(303)
             self.send_header('Location', '/')
             self.send_header('Cache-Control', 'no-store')
@@ -699,23 +697,21 @@ class Handler(SimpleHTTPRequestHandler):
         if PRIVATE_ACCESS:
             html = html.replace('<html lang="ko"', f'<html lang="ko" data-private-access="true" data-replay-scope="{scope}"', 1)
         if scope == 'public':
-            if self._has_access():
-                html = html.replace('<html lang="ko"', '<html lang="ko" data-replay-session="ready"', 1)
             html = html.replace('작혼 공유 링크를 NAGA 분석용 패보로 변환하고 원하는 국만 선택하세요. PC와 모바일에서 이용할 수 있습니다.',
-                                '고쿠잔이나 Miai의 결과 링크를 붙여넣고 NAGA에서 분석할 국을 고르세요.')
+                                '작혼 공유 링크나 Miai·고쿠잔 결과 링크를 붙여넣고 NAGA에서 분석할 국을 고르세요.')
             html = html.replace('패보 셀렉터 · 작혼 → NAGA', 'PAIPU SELECT · NAGA 패보 변환')
         if mortal_importer.available():
             html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js',
                      'converter.js', 'mortal-classic.js', 'mortal-import.js', 'mortal-home.js', 'link-utils.js',
-                     'i18n.js', 'styles.css', 'private-access.js', 'epsilon-jsonl.js'):
+                     'i18n.js', 'styles.css', 'epsilon-jsonl.js'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
         raw = html.encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(raw)))
         self.send_header('Cache-Control', 'no-store, private' if PRIVATE_ACCESS else 'no-store')
-        if scope in ('majsoul', 'operator'):
+        if scope == 'operator':
             self.send_header('X-Robots-Tag', 'noindex, nofollow')
         self.end_headers()
         if send_body:
@@ -725,7 +721,7 @@ class Handler(SimpleHTTPRequestHandler):
         # HEAD must enforce the same public file boundary as GET.
         request_url = urlsplit(self.path)
         path = request_url.path
-        if path in ('/', '/index.html', PRIVATE_REPLAY_PATH):
+        if path in ('/', '/index.html', LEGACY_REPLAY_PATH):
             return self._serve_index(path, request_url.query, send_body=False)
         if path not in STATIC_PATHS:
             self.send_error(404)
@@ -762,7 +758,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.16.7',
+                                  'version': '3.16.8',
                                   'private_access': PRIVATE_ACCESS,
                                   'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
@@ -809,7 +805,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         request_url = urlsplit(self.path)
         self.path = request_url.path
-        if self.path in ('/', '/index.html', PRIVATE_REPLAY_PATH):
+        if self.path in ('/', '/index.html', LEGACY_REPLAY_PATH):
             # A cached script from the previous deploy must not silently hide a
             # newly configured authentication mode. Bind assets to this build.
             return self._serve_index(self.path, request_url.query)
@@ -824,7 +820,7 @@ class Handler(SimpleHTTPRequestHandler):
         action = urlsplit(self.path).path
         if action == REPORT_IMPORT_PATH and not PRIVATE_ACCESS:
             return self.json_reply(404, {'error': '없는 API입니다.'})
-        if action in ('/api/convert', MORTAL_IMPORT_PATH) and not self._has_access():
+        if action == MORTAL_IMPORT_PATH and not self._has_access():
             return self.json_reply(401, ACCESS_REQUIRED)
         if action == '/api/convert' and not PRIVATE_ACCESS and maintenance_enabled():
             return self.json_reply(503, MAINTENANCE_ERROR)

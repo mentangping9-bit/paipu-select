@@ -90,12 +90,6 @@ html[data-replay-scope="majsoul"] :is(.tabbar,#servicePause){display:none!import
 .miai-guide[hidden]{display:none}
 .miai-guide .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 .miai-guide .hint{margin:0}
-.access-form{display:grid;gap:.65rem;margin:0 0 24px;padding:14px 18px;max-width:390px;border:1px solid var(--line);border-radius:8px;text-align:start}
-.access-form .field-label{margin:0}
-.access-form[hidden]{display:none}
-.access-form input{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid #c9c0b8;border-radius:7px;font:inherit;font-size:16px;background:#fff;color:inherit}
-.access-form .btn{min-height:44px}
-.access-form p{margin:0}
 html[data-private-access="true"] .service-notice{display:none}
 @media(max-width:420px){.tabbar .tab{padding-inline:12px}}
 .operator-mode-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:13px 14px;border:1px solid #e7dbcf;border-radius:9px;background:#fcf7ef}

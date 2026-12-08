@@ -24,6 +24,10 @@ REPORT_PATHS = {GOKUJAN: re.compile(r'/review/([a-f0-9]{16})/?'),
 PROVIDER_NAMES = {GOKUJAN: '고쿠잔', MIAI: 'Miai', RICOCHET: '리코셰'}
 MAX_RESPONSE = 8 * 1024 * 1024
 MAX_PAGE = 96 * 1024
+CACHE_LIMIT = 64
+# Limit new Ricochet lookups across all visitors to the public site.
+RICOCHET_INTERVAL = 20
+RICOCHET_CACHE_TTL = 30 * 60
 USER_AGENT = 'PAIPU SELECT (+https://paipu-select.onrender.com/)'
 
 
@@ -179,24 +183,27 @@ class SharedReportImporter:
             now = self.clock()
             cached = self.cache.get(key)
             if cached and cached[0] > now:
+                self.cache.move_to_end(key)
                 return cached[1]
             wait = self.next_read.get(origin, 0) - now
             if origin in self.active or wait > 0:
                 raise ReportImportError(429, '패보를 가져오는 중입니다. 잠시 후 다시 시도해 주세요.',
                                         wait=max(1, math.ceil(wait)))
             self.active.add(origin)
-            self.next_read[origin] = now + 5
+            self.next_read[origin] = now + (RICOCHET_INTERVAL if origin == RICOCHET else 5)
         try:
             record = asyncio.run(self.download(origin, report_id))
             with self.lock:
-                self.cache[key] = (self.clock() + 600, record)
-                if len(self.cache) > 16:
+                ttl = RICOCHET_CACHE_TTL if origin == RICOCHET else 600
+                self.cache[key] = (self.clock() + ttl, record)
+                self.cache.move_to_end(key)
+                if len(self.cache) > CACHE_LIMIT:
                     self.cache.popitem(last=False)
             return record
         except ReportImportError as failure:
             if failure.wait:
                 with self.lock:
-                    self.next_read[origin] = self.clock() + failure.wait
+                    self.next_read[origin] = max(self.next_read[origin], self.clock() + failure.wait)
             raise
         finally:
             with self.lock:

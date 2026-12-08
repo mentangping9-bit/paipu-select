@@ -36,10 +36,9 @@ let operatorLimits=null, operatorLimitTimer=0, manualUntil=0, providerUntil=0;
 const pageParameters = new URL(location.href).searchParams;
 const privateAccess = document.documentElement.dataset.privateAccess === 'true';
 const scope = document.documentElement.dataset.replayScope;
-const majsoulMode = scope === 'majsoul';
 const sharedMode = scope === 'public';
 const operatorMode = scope === 'operator' || (!privateAccess && pageParameters.get('setup') === '1');
-const mortalOnly = !operatorMode && !majsoulMode && pageParameters.get('source') === 'mortal';
+const mortalOnly = !operatorMode && pageParameters.get('source') === 'mortal';
 document.documentElement.classList.toggle('operator-mode',operatorMode);
 function showMaintenance(enabled){
  if(operatorMode)return;
@@ -51,7 +50,6 @@ function showMaintenance(enabled){
  if(privateAccess){
   document.body.dataset.siteMode='operation';
   $('siteMaintenance').hidden=true;
-  $('privateFetchNotice').hidden=!majsoulMode;
   return;
  }
  document.body.dataset.siteMode=enabled?'maintenance':'operation';
@@ -210,7 +208,14 @@ async function replayResponse(response){
  if(!response.ok){
   if(data.code==='ACCESS_REQUIRED')location.replace('/');
   if(data.code==='SERVICE_MAINTENANCE')showMaintenance(true);
-  if(response.status===429||response.status===503)setReplayCooldown(data,response);
+  if(response.status===429&&sharedMode){
+   const seconds=Number(response.headers.get('Retry-After'));
+   if(Number.isFinite(seconds)&&seconds>0){
+    const time=seconds>=60?t('{n}분',{n:Math.ceil(seconds/60)}):t('{n}초',{n:seconds});
+    throw Error(t('새 작혼 패보는 {time} 후 다시 불러올 수 있습니다.',{time}));
+   }
+  }
+  if(!sharedMode&&(response.status===429||response.status===503))setReplayCooldown(data,response);
   if(response.status===401)await refreshAuth();
   throw Error(apiError(data,response.status));
  }
@@ -272,16 +277,17 @@ async function loadFromUrl(){
   const shared=sharedReportLink(raw);
   if(shared)return loadSharedReport(shared,raw);
   if(isLocalReplay(raw)){clearError();return importData(raw,'천봉 패보');}
-  clearError();alertError(t('고쿠잔 또는 Miai의 결과 링크를 붙여넣어 주세요.'));return;
  }
- if(!majsoulMode&&isMortalLink(raw)){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
+ if(!sharedMode&&isMortalLink(raw)){$('mortalInput').value=raw;switchTab('mortal');return loadFromMortal();}
  if(Date.now()<retryUntil)return;
  clearError();let value;
- try{value=normalizedUrl(raw);}catch(e){alertError(i18n.error(e.message));return;}
+ try{value=normalizedUrl(raw);}catch(e){
+  alertError(sharedMode?t('지원하는 패보 링크나 JSON을 붙여넣어 주세요.'):i18n.error(e.message));return;
+ }
  busy=true;updateConvertButton();
  try{
   const health=await backend.ready();
-  const timeout=majsoulMode?35000:health.replay_queue_enabled===false?110000:30000;
+  const timeout=sharedMode?35000:health.replay_queue_enabled===false?110000:30000;
   const response=await fetch('/api/convert',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value}),signal:AbortSignal.timeout(timeout)});
   let data=await replayResponse(response);
   const deadline=Date.now()+35*60*1000;
@@ -292,8 +298,9 @@ async function loadFromUrl(){
    const poll=await fetch('/api/convert/status?job='+encodeURIComponent(data.job),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
    data=await replayResponse(poll);
   }
-  importData(data,'작혼 공유 패보');
+  if(!sharedMode||mode==='url'&&$('paipuInput').value.trim()===raw)importData(data,'작혼 공유 패보');
  }catch(e){
+  if(sharedMode&&(mode!=='url'||$('paipuInput').value.trim()!==raw))return;
   const msg=e.name==='TimeoutError'||e.name==='AbortError'?t('서버 응답을 기다리는 중 연결이 끊겼습니다. 잠시 후 다시 접수해 주세요.'):i18n.error(e.message);
   if(e instanceof TypeError){$('backendDetail').textContent=t('변환 서버에 연결할 수 없습니다.');$('backendInfo').hidden=false;}
   alertError(msg);
@@ -375,21 +382,19 @@ $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event
 mortal.onPaste($('mortalInput'),loadFromMortal);
 if(!privateAccess)mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
 function renderSharedReplayEntry(){
- document.querySelector('.header-note').textContent=t('고쿠잔·Miai → NAGA 패보 변환');
+ document.querySelector('.header-note').textContent=t('패보 → NAGA 분석용 변환');
  $('urlTab').textContent=t('패보 붙여넣기');
  $('replayInputLabel').textContent=t('패보 링크 또는 JSON');
- $('replayInputHint').textContent=t('고쿠잔·Miai 결과 링크, 천봉 편집기 링크, 패보 JSON을 붙여넣을 수 있습니다.');
- $('paipuInput').placeholder=t('고쿠잔·Miai 결과 링크 또는 패보 JSON');
+ $('replayInputHint').textContent=t('작혼 공유 링크, Miai·고쿠잔 결과 링크, 천봉 편집기 링크나 패보 JSON을 붙여넣으세요.');
+ $('paipuInput').placeholder=t('작혼·Miai·고쿠잔 링크 또는 JSON');
 }
 if (sharedMode){
  $('mortalTab').hidden=true;
  $('miaiGuide').hidden=false;
+ $('replaySourceNotice').hidden=false;
  showMaintenance(false);
  renderSharedReplayEntry();
  switchTab('url');
-}
-if(majsoulMode)showMaintenance(false);
-if(sharedMode||majsoulMode){
  const input=$('paipuInput');
  let pasteTimer=0,lastPasted='';
  function loadPastedLink(){
@@ -397,7 +402,7 @@ if(sharedMode||majsoulMode){
   pasteTimer=setTimeout(()=>{
    const value=input.value.trim();
    if(mode==='url'&&!busy&&value&&value!==lastPasted&&
-      (sharedMode?(sharedReportLink(value)||isLocalReplay(value)):validUrl(value))){
+      (validUrl(value)||sharedReportLink(value)||isLocalReplay(value))){
     lastPasted=value;
     loadFromUrl();
    }
@@ -742,7 +747,7 @@ async function detectKoreanProvider(){
     const data=await backend.ready();
     document.documentElement.dataset.mortalRemote=data.mortal_link_import_available===true?'ready':'paused';
     $('buildVersion').textContent=` · ${data.version||''} · ${(data.build_commit||'local').slice(0,7)}`;
-    if(mortalOnly||sharedMode||majsoulMode)return;
+    if(mortalOnly||sharedMode)return;
     koreanServerReady=data.kr_fetch_available===true;
     if(!koreanServerReady){$('backendDetail').textContent=t('패보 변환 라이브러리 로딩에 실패했습니다. 서버 설치 상태를 확인해 주세요.');$('backendInfo').hidden=false;}
     await refreshAuth();
@@ -800,5 +805,5 @@ if(classicTransfer){
  const fragment=location.hash;
  history.replaceState(history.state,'',location.pathname+location.search);
  mortal.unpackRecord(fragment).then(record=>importData(record,'모탈 분석 패보')).catch(()=>alertError(t('모탈 결과를 가져오지 못했습니다. 원본 JSON을 이용해 주세요.')));
-}else if(!operatorMode&&!majsoulMode&&location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);if(mortalOnly)history.replaceState(history.state,'',location.pathname+location.search);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
+}else if(!operatorMode&&location.hash.startsWith('#json=')){try{const encoded=location.hash.slice(6);if(mortalOnly)history.replaceState(history.state,'',location.pathname+location.search);const parsed=JSON.parse(decodeURIComponent(encoded));importData(parsed,'천봉 URL 패보');}catch(e){alertError(t('URL JSON을 읽을 수 없습니다: ')+i18n.error(e.message));}}
 })();

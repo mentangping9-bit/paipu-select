@@ -47,6 +47,42 @@ def test_ricochet_guest_conversion_preserves_all_tenhou_hands(monkeypatch):
     assert error.value.status == 422
 
 
+def test_ricochet_paces_new_replays_and_reuses_cached_results():
+    now = 100
+    calls = []
+
+    async def download(origin, report_id):
+        calls.append((origin, report_id))
+        if report_id == 'provider-limit':
+            raise ReportImportError(429, 'provider limit', wait=90)
+        return {'log': [report_id]}
+
+    importer = shared_reports.SharedReportImporter(download=download, clock=lambda: now)
+    first = importer.load_majsoul('first')
+    assert importer.load_majsoul('first') is first
+    with pytest.raises(ReportImportError) as failure:
+        importer.load_majsoul('second')
+    assert (failure.value.status, failure.value.wait) == (429, 20)
+    assert calls == [(RICOCHET, 'first')]
+
+    now += 20
+    with pytest.raises(ReportImportError) as failure:
+        importer.load_majsoul('provider-limit')
+    assert failure.value.wait == 90
+    now += 20
+    with pytest.raises(ReportImportError) as failure:
+        importer.load_majsoul('second')
+    assert failure.value.wait == 70
+    assert importer.load_majsoul('first') is first
+    assert importer.load(f'{MIAI}/r/{"a" * 20}') == {'log': ['a' * 20]}
+
+    now = 1899
+    assert importer.load_majsoul('first') is first
+    now = 1900
+    assert importer.load_majsoul('first') == first
+    assert calls.count((RICOCHET, 'first')) == 2
+
+
 def test_miai_turns_and_exact_score_rows_become_a_tenhou_record():
     players = ['east', 'south', 'west', 'north']
     hand = '1m 2m 3m 4m 5mr 6m 7p 8p 9p 5s 5s S F'.split()
