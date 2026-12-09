@@ -38,9 +38,12 @@ installation for future blueprint syncs.
 
 For daily operator statistics on a PostgreSQL-backed deployment, apply
 [`sql/daily_usage.sql`](PAIPU_SELECT_Mobile_Web_FullStack_v2/sql/daily_usage.sql).
-The operator dashboard shows unique browsers and replay load attempts and
-successes by source for the current day in Korea. Statistics start at
-deployment and store neither replay contents nor IP addresses.
+The operator dashboard shows today's replay attempts and successes by source,
+plus a daily graph of unique browsers, replay attempts and successful imports
+over the last 7, 30, 90 or 365 days in Korea time. This view uses the tracking
+data already stored by the app. The viewing period does not limit how long
+records are kept. Replay contents and IP addresses are not stored by the
+statistics feature.
 
 ## Verification
 

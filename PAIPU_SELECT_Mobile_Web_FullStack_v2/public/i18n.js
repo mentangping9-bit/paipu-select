@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const messages = {
-  "오늘 이용 통계": {"en":"Today's usage","ja":"本日の利用状況"},
+  "방문·패보 통계": {"en":"Visit and replay statistics","ja":"訪問・牌譜の利用統計"},
   "이용 통계를 불러오지 못했습니다.": {"en":"Couldn't load usage statistics.","ja":"利用統計を取得できませんでした。"},
   "KST 기준": {"en":"KST","ja":"韓国時間（KST）"},
   "순 방문 브라우저": {"en":"Unique browsers","ja":"ユニークブラウザー数"},
@@ -120,11 +120,13 @@ const messages = {
   "사용 가능 계정": {"ko": "사용 가능 계정", "en": "Available accounts", "ja": "利用可能アカウント"},
   "마지막 조회": {"ko": "마지막 조회", "en": "Last attempt", "ja": "最終取得"},
   "한국시간": {"ko": "한국시간", "en": "Korea time", "ja": "韓国時間"},
-  "일별 패보 조회 추이": {"ko": "일별 패보 조회 추이", "en": "Daily replay retrievals", "ja": "日別の牌譜取得推移"},
   "한국시간 · 조회 시도 기준": {"ko": "한국시간 · 조회 시도 기준", "en": "Korea time · retrieval attempts", "ja": "韓国時間・取得試行数"},
   "조회 기간": {"ko": "조회 기간", "en": "Date range", "ja": "表示期間"},
   "최근 7일": {"ko": "최근 7일", "en": "Last 7 days", "ja": "直近7日"},
   "최근 30일": {"ko": "최근 30일", "en": "Last 30 days", "ja": "直近30日"},
+  "최근 90일": {"en":"Last 90 days","ja":"直近90日"},
+  "최근 365일": {"en":"Last 365 days","ja":"直近365日"},
+  "일별 방문·패보 추이": {"en":"Daily visits and replays","ja":"日別の訪問・牌譜の推移"},
   "날짜별 수치 보기": {"ko": "날짜별 수치 보기", "en": "Show daily figures", "ja": "日別の数値を表示"},
   "계정 현황": {"ko": "계정 현황", "en": "Account overview", "ja": "アカウント状況"},
   "계정 필터": {"ko": "계정 필터", "en": "Account filter", "ja": "アカウント絞り込み"},

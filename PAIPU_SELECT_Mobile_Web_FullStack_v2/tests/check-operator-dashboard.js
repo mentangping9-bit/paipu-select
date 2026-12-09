@@ -28,9 +28,13 @@ D.render(data);
 assert.equal(nodes.usageTodayTotal.textContent,'190');assert.equal(nodes.usageAllTotal.textContent,'190,000');assert.equal(nodes.usageReadyTotal.textContent,'19 / 20');
 assert.equal(all(nodes.usageCards,'button').length,20);assert.ok(!text(nodes.usageCards).includes('@example.com'),'Emails must remain folded');
 assert.ok(text(nodes.usageCards).includes('정상'),'Old 540 history must not mark recovered accounts as unhealthy');
-assert.equal(all(nodes.usageChart,'polyline').length,0,'Unknown days must not become zero-valued history');
+assert.equal(nodes.usageChart.children.length,0,'Account lookup counters must not render the traffic chart');
+const history=Array.from({length:365},(_,i)=>({day:new Date(Date.UTC(2025,11,11+i)).toISOString().slice(0,10),visitors:i===364?14:2,attempts:18,successes:11}));
+D.renderUsage({first_day:'2025-12-11',history});
+assert.equal(all(nodes.usageChart,'polyline').length,3);
 assert.equal(all(nodes.usageDailyTable,'tr').length,8);
-assert.equal(all(nodes.usageChart,'circle').length,3);
+assert.match(text(nodes.usageChart),/순 방문 브라우저 14/);
+assert.match(text(nodes.usageDailyTable),/2026-12-10/);
 const button=nodes['account-toggle-1'];button.onclick();
 assert.equal(nodes['account-toggle-1'].attributes['aria-expanded'],'true');assert.ok(text(nodes['account-detail-1']).includes('private0@example.com'));
 nodes['account-toggle-2'].onclick();assert.equal(nodes['account-detail-1'].hidden,true);assert.equal(nodes['account-detail-2'].hidden,false);
@@ -38,6 +42,7 @@ nodes['account-toggle-2'].onclick();assert.ok(!text(nodes.usageCards).includes('
 nodes.accountFilter.value='attention';nodes.accountFilter.onchange();assert.equal(all(nodes.usageCards,'button').length,1);assert.equal(all(nodes.usageCards,'button')[0].textContent,'4');
 accounts[3].rate_limit_seconds=accounts[3].cooldown_seconds=0;D.render(data);assert.equal(nodes.accountFilterEmpty.hidden,false);
 nodes.accountFilter.value='all';nodes.usagePeriod.value='30';nodes.usagePeriod.onchange();assert.equal(all(nodes.usageDailyTable,'tr').length,31);
+nodes.usagePeriod.value='365';nodes.usagePeriod.onchange();assert.equal(all(nodes.usageDailyTable,'tr').length,366);
 for(const language of ['en','ja','ko']){c.PaipuI18n.setLanguage(language);D.render(data);assert.equal(nodes.usageTodayTotal.textContent,'190');}
 // Rendering does not update counters, provider state, or the raw data.
 accounts[3].rate_limit_seconds=accounts[3].cooldown_seconds=1000;assert.equal(JSON.stringify(data),original);
@@ -51,6 +56,8 @@ for(const [language,step] of [['ja','メール送信'],['en','Send email']]){
  assert.equal(c.PaipuI18n.sdkDetail({stage:'send_code',upstream_status:403}),step+' / Yostar HTTP 403');
 }
 c.PaipuI18n.setLanguage('ko');D.clear();
+assert.equal(nodes.usageChart.children.length,0);
+D.renderUsage({first_day:null,history:[]});assert.match(nodes.usageTrendNote.textContent,/기록이 없습니다/);
 assert.equal(nodes.sdkIncidentPanel.hidden,true);assert.equal(nodes.sdkIncidentList.children.length,0);
 D.render({accounts:[],daily_usage:{days:[]}});assert.equal(nodes.usageTodayTotal.textContent,'0');assert.equal(nodes.usageLastAttempt.textContent,'없음');
 console.log('PASS: dashboard totals, private folded details, recovered status, filters, period controls, unknown dates, empty data, multilingual rerenders and no network/data mutation');

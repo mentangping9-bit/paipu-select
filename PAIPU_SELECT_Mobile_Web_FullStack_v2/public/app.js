@@ -699,12 +699,14 @@ async function refreshUsage(key){
  try{data=await api('/api/operator/usage');}
  catch(error){
   if(key!==$('operatorKeyInput').value)return;
+  globalThis.PaipuOperatorDashboard.renderUsage(null);
   panel.hidden=error.httpStatus===403;
   $('operatorUsageData').hidden=true;
   $('operatorUsageError').hidden=false;
   return;
  }
  if(key!==$('operatorKeyInput').value)return;
+ globalThis.PaipuOperatorDashboard.renderUsage(data);
  $('operatorUsageDay').dateTime=data.day;
  $('operatorUsageDay').textContent=data.day;
  $('operatorUsageVisitors').textContent=String(data.visitors);

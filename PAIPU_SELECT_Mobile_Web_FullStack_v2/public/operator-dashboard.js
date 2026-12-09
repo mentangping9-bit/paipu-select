@@ -7,7 +7,12 @@ const locale=()=>({ko:'ko-KR',en:'en-GB',ja:'ja-JP'}[I.language]);
 const number=n=>new Intl.NumberFormat(locale()).format(n??0);
 const date=n=>n?new Intl.DateTimeFormat(locale(),{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(n*1000)):t('없음');
 const shortDay=s=>s?s.slice(5).replace('-','/'):t('없음');
-let snapshot=null, expanded=null;
+let snapshot=null, usageSnapshot=null, expanded=null;
+const trendSeries=[
+ ['visitors','chart-visit','순 방문 브라우저'],
+ ['attempts','chart-attempt','입력 시도'],
+ ['successes','chart-success','불러오기 성공'],
+];
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function badge(text,kind=''){return el('span',text,'operator-badge '+kind);}
 function state(a){
@@ -66,32 +71,46 @@ function renderAccounts(){
  $('accountFilterEmpty').textContent=t(snapshot.accounts.length?'확인이 필요한 계정이 없습니다.':'등록된 조회 계정이 없습니다.');
 }
 function renderTrend(){
- const all=snapshot.daily_usage?.days||[], days=all.slice(-Number($('usagePeriod').value||7));
- const known=days.filter(d=>d.known), max=Math.max(1,...known.flatMap(d=>[d.attempts,d.successes,d.failures]));
- const top=Math.max(1,Math.ceil(max/4)*4), w=720,h=222,left=44,right=704,base=174,plot=148;
+ const days=(usageSnapshot?.history||[]).slice(-Number($('usagePeriod').value||30));
+ if(!days.length){
+  $('usageChart').replaceChildren();
+  $('usageDailyTable').replaceChildren();
+  $('usageTrendNote').textContent=usageSnapshot?t('선택한 기간의 기록이 없습니다.'):'';
+  return;
+ }
+ const max=Math.max(1,...days.flatMap(d=>trendSeries.map(([metric])=>d[metric])));
+ const top=Math.ceil(max/4)*4, w=720,h=222,left=55,right=690,base=174,plot=148;
  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
- svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('role','img');svg.setAttribute('aria-label',t('일별 패보 조회 추이'));
+ svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('role','img');svg.setAttribute('aria-label',t('일별 방문·패보 추이'));
  function shape(tag,attrs,text){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));if(text!==undefined)node.textContent=text;svg.append(node);return node;}
  const x=i=>left+(right-left)*(days.length<=1?.5:i/(days.length-1)), y=v=>base-plot*v/top;
  for(const v of [0,top/2,top]){shape('line',{x1:left,y1:y(v),x2:right,y2:y(v),class:'chart-grid'});shape('text',{x:left-9,y:y(v)+4,'text-anchor':'end',class:'chart-label'},number(v));}
- for(let i=0;i<days.length;i++){if(i===0||i===days.length-1||i%Math.ceil(days.length/6)===0)shape('text',{x:x(i),y:201,'text-anchor':'middle',class:'chart-label'},shortDay(days[i].day));}
- for(const [metric,cls] of [['attempts','chart-attempt'],['successes','chart-success'],['failures','chart-failure']]){
-  const points=days.flatMap((d,i)=>d.known?[[x(i),y(d[metric])]]:[]);
+ const ticks=Math.min(days.length,5);
+ for(let tick=0;tick<ticks;tick++){
+  const i=ticks===1?0:Math.round(tick*(days.length-1)/(ticks-1));
+  shape('text',{x:x(i),y:201,'text-anchor':'middle',class:'chart-label'},shortDay(days[i].day));
+ }
+ for(const [metric,cls,label] of trendSeries){
+  const points=days.map((d,i)=>[x(i),y(d[metric])]);
   if(points.length>1)shape('polyline',{points:points.map(p=>p.join(',')).join(' '),class:'chart-series '+cls});
-  days.forEach((d,i)=>{if(!d.known)return;
+  days.forEach((d,i)=>{
+   if(days.length>30&&i!==days.length-1)return;
    const dot=shape('circle',{cx:x(i),cy:y(d[metric]),r:3.5,class:'chart-dot '+cls});
-   const title=document.createElementNS(ns,'title');title.textContent=d.day+' · '+t('조회 시도')+' '+number(d.attempts)+' · '+t('성공')+' '+number(d.successes)+' · '+t('실패')+' '+number(d.failures);dot.append(title);
+   const title=document.createElementNS(ns,'title');title.textContent=d.day+' · '+t(label)+' '+number(d[metric]);dot.append(title);
   });
  }
- if(!known.length)shape('text',{x:374,y:100,'text-anchor':'middle',class:'chart-label'},t('선택한 기간의 기록이 없습니다.'));
  $('usageChart').replaceChildren(svg);
- $('usageTrendNote').textContent=t('일별 기록: {day}부터 · 이전 기록 없음',{day:snapshot.daily_usage?.started_day||'—'});
+ $('usageTrendNote').textContent=t('일별 기록: {day}부터 · 이전 기록 없음',{day:usageSnapshot.first_day});
  const table=el('table',undefined,'operator-daily'), header=table.createTHead().insertRow();
- for(const label of ['날짜','조회 시도','성공','실패']){const th=el('th',t(label));th.scope='col';header.append(th);}
+ for(const label of ['날짜',...trendSeries.map(([, ,label])=>label)]){const th=el('th',t(label));th.scope='col';header.append(th);}
  const body=table.createTBody();
- for(const d of [...days].reverse()){const row=body.insertRow(),th=el('th',shortDay(d.day));th.scope='row';row.append(th);for(const metric of ['attempts','successes','failures'])row.insertCell().textContent=d.known?number(d[metric]):'—';}
+ for(const d of [...days].reverse()){
+  const row=body.insertRow(),th=el('th',d.day);th.scope='row';row.append(th);
+  for(const [metric] of trendSeries)row.insertCell().textContent=number(d[metric]);
+ }
  $('usageDailyTable').replaceChildren(table);
 }
+function renderUsage(data){usageSnapshot=data;renderTrend();}
 function render(data){
  snapshot=data;
  const controls=data.controls;
@@ -128,10 +147,11 @@ function render(data){
  const interval=Math.max(data.scheduler?.interval_seconds||0,data.protection?.operator_limits?.interval_seconds||0);
  if(interval)flow.append(badge(t('조회 간격 {n}초',{n:interval})));
  $('usageInfo').textContent=(data.usage_started_at?t('집계 시작: {time} · 한국시간 기준',{time:date(data.usage_started_at)}):t('첫 조회부터 집계됩니다.'))+' '+t('캐시 재사용·대기열 확인·이메일 인증은 제외됩니다. 성공·실패는 처리 완료일 기준입니다.')+(data.usage_persistent?'':' '+t('메모리 통계: 서버 재시작 시 초기화됩니다.'));
- $('accountUsage').hidden=false;renderTrend();renderAccounts();selectedAccount();
+ $('accountUsage').hidden=false;renderAccounts();selectedAccount();
 }
-$('usagePeriod').onchange=()=>{if(snapshot)renderTrend();};
+$('usagePeriod').onchange=renderTrend;
+document.addEventListener('paipu-language-change',renderTrend);
 $('accountFilter').onchange=()=>{if(snapshot)renderAccounts();};
-function clear(){snapshot=null;expanded=null;$('accountUsage').hidden=true;$('usageCards').replaceChildren();$('usageChart').replaceChildren();$('usageDailyTable').replaceChildren();$('selectedAccountEmail').textContent='';$('sdkIncidentList').replaceChildren();$('sdkIncidentPanel').hidden=true;}
-globalThis.PaipuOperatorDashboard={render,selectedAccount,clear};
+function clear(){snapshot=null;expanded=null;renderUsage(null);$('accountUsage').hidden=true;$('usageCards').replaceChildren();$('selectedAccountEmail').textContent='';$('sdkIncidentList').replaceChildren();$('sdkIncidentPanel').hidden=true;}
+globalThis.PaipuOperatorDashboard={render,renderUsage,selectedAccount,clear};
 })();
