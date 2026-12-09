@@ -397,7 +397,6 @@ $('mortalInput').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event
 mortal.onPaste($('mortalInput'),loadFromMortal);
 if(!privateAccess)mortal.onPaste($('paipuInput'),()=>{if(mode==='url'){$('mortalInput').value=$('paipuInput').value;switchTab('mortal');loadFromMortal();}});
 function renderSharedReplayEntry(){
- document.querySelector('.header-note').textContent=t('패보 → NAGA 분석용 변환');
  $('urlTab').textContent=t('패보 붙여넣기');
  $('replayInputLabel').textContent=t('패보 링크 또는 JSON');
  $('replayInputHint').textContent=t('작혼 공유 링크, Miai·고쿠잔 결과 링크, 천봉 편집기 링크나 패보 JSON을 붙여넣으세요.');

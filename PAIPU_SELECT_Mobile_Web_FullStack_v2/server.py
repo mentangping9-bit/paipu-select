@@ -701,10 +701,6 @@ class Handler(SimpleHTTPRequestHandler):
         html = (PUBLIC / page).read_text(encoding='utf-8')
         if PRIVATE_ACCESS:
             html = html.replace('<html lang="ko"', f'<html lang="ko" data-private-access="true" data-replay-scope="{scope}"', 1)
-        if scope == 'public':
-            html = html.replace('작혼 공유 링크를 NAGA 분석용 패보로 변환하고 원하는 국만 선택하세요. PC와 모바일에서 이용할 수 있습니다.',
-                                '작혼 공유 링크나 Miai·고쿠잔 결과 링크를 붙여넣고 NAGA에서 분석할 국을 고르세요.')
-            html = html.replace('패보 셀렉터 · 작혼 → NAGA', 'PAIPU SELECT · NAGA 패보 변환')
         if mortal_importer.available():
             html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js',
