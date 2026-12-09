@@ -27,7 +27,9 @@ const messages = {
   "Miai 바로가기 ↗": {"en":"Open Miai ↗","ja":"Miaiを開く ↗"},
   "Miai에서 작혼 공유 링크를 분석한 뒤, 결과 페이지 주소를 복사해 여기에 붙여넣으세요.": {"en":"Review your Mahjong Soul link in Miai, then copy the result page URL and paste it here.","ja":"Miaiで雀魂の共有リンクを解析し、結果ページのURLをコピーしてここに貼り付けてください。"},
   "고쿠잔 또는 Miai의 결과 링크를 붙여넣어 주세요.": {"en":"Paste a completed Gokujan or Miai result link.","ja":"極雀またはMiaiの結果リンクを貼り付けてください。"},
-  "패보 → NAGA 분석용 변환": {"en":"Convert replays for NAGA","ja":"牌譜 → NAGA解析用に変換"},
+  "변환 형식": {"en":"Output formats","ja":"出力形式"},
+  "선택한 국의 제출용 URL": {"en":"Submission URLs for selected rounds","ja":"選んだ局の提出用URL"},
+  "전체 대국 JSONL 저장": {"en":"Download the full replay as JSONL","ja":"対局全体をJSONLで保存"},
   "패보 붙여넣기": {"en":"Paste a replay","ja":"牌譜を貼り付ける"},
   "패보 불러오기": {"en":"Load a replay","ja":"牌譜を読み込む"},
   "패보 링크 또는 JSON": {"en":"Replay link or JSON","ja":"牌譜リンクまたはJSON"},
@@ -291,8 +293,7 @@ const messages = {
   "원문과 일치합니다. {n}개 URL의 줄바꿈이 유지됐습니다.": {"ko":"원문과 일치합니다. {n}개 URL의 줄바꿈이 유지됐습니다.","en":"Matches the original. Line breaks for all {n} URLs are preserved.","ja":"元の内容と一致しました。{n}個のURLの改行が維持されています。"},
   "줄바꿈이 사라졌습니다. 원본 {n}줄, 붙여넣기 {m}줄입니다.": {"ko":"줄바꿈이 사라졌습니다. 원본 {n}줄, 붙여넣기 {m}줄입니다.","en":"Line breaks were lost: {n} original lines, {m} pasted lines.","ja":"改行が失われています。元は{n}行、貼り付け後は{m}行です。"},
   "복사한 내용이 원문과 다릅니다. 원본 {n}줄, 붙여넣기 {m}줄입니다.": {"ko":"복사한 내용이 원문과 다릅니다. 원본 {n}줄, 붙여넣기 {m}줄입니다.","en":"The pasted content differs: {n} original lines, {m} pasted lines.","ja":"貼り付けた内容が元と異なります。元は{n}行、貼り付け後は{m}行です。"},
-  "작혼 공유 링크를 NAGA 분석용 패보로 변환하고 원하는 국만 선택하세요. PC와 모바일에서 이용할 수 있습니다.": {"ko": "작혼 공유 링크를 NAGA 분석용 패보로 변환하고 원하는 국만 선택하세요. PC와 모바일에서 이용할 수 있습니다.", "en": "Convert a Mahjong Soul share link for NAGA analysis and select the rounds you want. Works on desktop and mobile.", "ja": "雀魂の共有リンクをNAGA解析用の牌譜に変換し、解析したい局だけを選べます。PC・スマートフォンに対応。"},
-  "작혼 패보 → NAGA 분석용 변환": {"ko": "작혼 패보 → NAGA 분석용 변환", "en": "Mahjong Soul → NAGA replay converter", "ja": "雀魂牌譜 → NAGA解析用に変換"},
+  "패보를 불러와 NAGA 제출용 URL을 만들거나 Epsilon-Prism용 전체 JSONL을 저장하세요.": {"en":"Load a replay to create NAGA submission URLs or download the full replay as JSONL for Epsilon-Prism.","ja":"牌譜を読み込み、NAGA提出用のURLを作成したり、Epsilon-Prism用に対局全体をJSONLで保存したりできます。"},
   "작혼 패보를 NAGA에서 분석할 수 있는 링크로 변환합니다.": {"ko": "작혼 패보를 NAGA에서 분석할 수 있는 링크로 변환합니다.", "en": "Convert Mahjong Soul replays into links you can submit to NAGA for analysis.", "ja": "雀魂の牌譜を、NAGAで解析できるリンクに変換します。"},
   "사용 순서": {"ko": "사용 순서", "en": "How to use", "ja": "使い方"},
   "작혼 공유 링크 붙여넣기": {"ko": "작혼 공유 링크 붙여넣기", "en": "Paste a Mahjong Soul share link", "ja": "雀魂の共有リンクを貼り付ける"},
@@ -365,11 +366,6 @@ const messages = {
   "세션 정보 누락": {"ko":"세션 정보 누락","en":"Missing session data","ja":"セッション情報なし"},
   "응답 시간 초과": {"ko":"응답 시간 초과","en":"Response timed out","ja":"応答タイムアウト"},
   "인증 서버 연결 실패": {"ko":"인증 서버 연결 실패","en":"Connection to the authentication server failed","ja":"認証サーバーへの接続失敗"},
-  "패보 셀렉터 · 작혼 → NAGA": {
-    "ko": "패보 셀렉터 · 작혼 → NAGA",
-    "en": "PAIPU SELECT · Mahjong Soul → NAGA",
-    "ja": "PAIPU SELECT · 雀魂 → NAGA"
-  },
   "필요한 국만 골라서,": {
     "ko": "필요한 국만 골라서,",
     "en": "Choose your rounds.",

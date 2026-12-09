@@ -151,3 +151,20 @@ html[data-mortal-remote="ready"] [data-mortal-paused]{display:none!important}
 .usage-day-detail select{width:auto;min-height:36px;margin:0;padding:4px 8px}
 .usage-day-detail p{margin:0;font-size:12px}
 .usage-day-button{color:#655481;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:30px}
+
+.replay-formats{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+ max-width:440px;
+ margin:0 0 16px;
+}
+.replay-formats>div{
+ padding:9px 11px;
+ border:1px solid #eadde9;
+ border-radius:8px;
+ background:#faf3f8;
+}
+.replay-formats dt{font-size:14px;font-weight:750;color:#69476d}
+.replay-formats dd{margin:3px 0 0;font-size:12px;line-height:1.45;color:#635365;overflow-wrap:anywhere}
+.operator-mode .replay-formats{display:none}
