@@ -574,7 +574,8 @@ class Handler(SimpleHTTPRequestHandler):
         for name, value in (headers or {}).items():
             self.send_header(name, str(value))
         self.end_headers()
-        self.wfile.write(raw)
+        if self.command != 'HEAD':
+            self.wfile.write(raw)
 
     def _visitor(self):
         if getattr(self, 'access_id', None):
@@ -725,6 +726,8 @@ class Handler(SimpleHTTPRequestHandler):
         # HEAD must enforce the same public file boundary as GET.
         request_url = urlsplit(self.path)
         path = request_url.path
+        if path == '/api/health':
+            return self.do_GET()
         if path in ('/', '/index.html', LEGACY_REPLAY_PATH):
             return self._serve_index(path, request_url.query, send_body=False)
         if path not in STATIC_PATHS:
@@ -793,6 +796,8 @@ class Handler(SimpleHTTPRequestHandler):
                                   'resolved_versions': version_status(),
                                   'auth_protocol': 'yostar-21-22-23-live-resource',
                                   'converter_installed': package_ready()})
+            if 'uptimerobot' in self.headers.get('User-Agent', '').lower():
+                print('health check uptimerobot', self.command, flush=True)
             return
         if urlsplit(self.path).path == '/api/auth/status':
             _, s = self._get_session()

@@ -83,17 +83,19 @@ class DailyUsage:
             current = max(start, first_day)
             while current <= day:
                 counts = by_day.get(current, {})
-                replay_counts = [counts.get(source, (0, 0)) for source in SOURCES]
+                sources = {source: {'attempts': counts[source][0], 'successes': counts[source][1]}
+                           for source in SOURCES if source in counts}
                 history.append({'day': current.isoformat(),
                                 'visitors': counts.get('visit', (0, 0))[0],
-                                'attempts': sum(a for a, _ in replay_counts),
-                                'successes': sum(s for _, s in replay_counts)})
+                                'attempts': sum(row['attempts'] for row in sources.values()),
+                                'successes': sum(row['successes'] for row in sources.values()),
+                                'sources': sources})
                 current += timedelta(days=1)
-        counts = by_day.get(day, {})
+        latest = history[-1] if history else {'visitors': 0, 'sources': {}}
         return {
             'day': day.isoformat(),
-            'visitors': counts.get('visit', (0, 0))[0],
-            'sources': {source: dict(zip(('attempts', 'successes'), counts.get(source, (0, 0))))
+            'visitors': latest['visitors'],
+            'sources': {source: latest['sources'].get(source, {'attempts': 0, 'successes': 0})
                         for source in SOURCES},
             'first_day': first_day.isoformat() if first_day else None,
             'history': history,

@@ -45,6 +45,14 @@ def request(port, path, data=None, headers=None, method=None):
     return status, response_headers, content
 
 
+def test_public_health_head_matches_get_without_a_body(endpoint):
+    status, headers, raw = request(endpoint, '/api/health', method='HEAD')
+    assert status == 200 and raw == b''
+    assert headers['Content-Type'] == 'application/json; charset=utf-8'
+    assert int(headers['Content-Length']) > 0
+    assert json.loads(request(endpoint, '/api/health')[2])['status'] == 'ok'
+
+
 def test_usage_requires_operator_key_to_read_and_rejects_cross_site_events(endpoint, monkeypatch):
     from daily_usage import usage_event
 
