@@ -9,6 +9,7 @@ from postgres_vault import VaultBusy, VaultUnavailable
 SEOUL = timezone(timedelta(hours=9))
 SOURCES = ('miai', 'majsoul', 'gokujan', 'tenhou', 'json', 'mortal')
 VISITOR_ID = re.compile(r'[0-9a-f]{32}')
+HISTORY_DAYS = 365
 
 
 def usage_event(body, day):
@@ -62,14 +63,38 @@ class DailyUsage:
 
     def today(self):
         day = self.clock().astimezone(SEOUL).date()
+        start = day - timedelta(days=HISTORY_DAYS - 1)
         rows = self._query("""
-            SELECT source, sum(attempts)::bigint, sum(successes)::bigint
-            FROM paipu_private.daily_usage WHERE day = %s GROUP BY source
-            """, (day,), read=True)
-        counts = {source: (attempts, successes) for source, attempts, successes in rows}
+            WITH first_seen AS (
+                SELECT min(day) AS first_day FROM paipu_private.daily_usage WHERE day <= %s
+            ), tallies AS (
+                SELECT day, source, sum(attempts)::bigint AS attempts, sum(successes)::bigint AS successes
+                FROM paipu_private.daily_usage WHERE day BETWEEN %s AND %s GROUP BY day, source
+            )
+            SELECT first_day, day, source, attempts, successes FROM first_seen LEFT JOIN tallies ON true
+            """, (day, start, day), read=True)
+        first_day = rows[0][0]
+        by_day = {}
+        for _, recorded_day, source, attempts, successes in rows:
+            if recorded_day is not None:
+                by_day.setdefault(recorded_day, {})[source] = (attempts, successes)
+        history = []
+        if first_day is not None:
+            current = max(start, first_day)
+            while current <= day:
+                counts = by_day.get(current, {})
+                replay_counts = [counts.get(source, (0, 0)) for source in SOURCES]
+                history.append({'day': current.isoformat(),
+                                'visitors': counts.get('visit', (0, 0))[0],
+                                'attempts': sum(a for a, _ in replay_counts),
+                                'successes': sum(s for _, s in replay_counts)})
+                current += timedelta(days=1)
+        counts = by_day.get(day, {})
         return {
             'day': day.isoformat(),
             'visitors': counts.get('visit', (0, 0))[0],
             'sources': {source: dict(zip(('attempts', 'successes'), counts.get(source, (0, 0))))
                         for source in SOURCES},
+            'first_day': first_day.isoformat() if first_day else None,
+            'history': history,
         }

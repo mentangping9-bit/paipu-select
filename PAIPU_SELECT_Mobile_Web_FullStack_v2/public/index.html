@@ -72,11 +72,26 @@
         <div class="operator-heading"><div><h2>운영자 대시보드</h2><small id="authStatus"></small></div></div>
         <div id="operatorAccess" hidden><label for="operatorKeyInput" class="field-label">운영자 인증키</label><div class="operator-unlock"><input id="operatorKeyInput" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="운영자 인증키"><button id="accountStatusBtn" type="button" class="btn outline">조회·새로고침</button></div></div>
         <section id="operatorUsage" class="operator-block" aria-labelledby="operatorUsageTitle" hidden>
-          <h3 id="operatorUsageTitle">오늘 이용 통계</h3>
+          <h3 id="operatorUsageTitle">방문·패보 통계</h3>
           <p id="operatorUsageError" role="status" hidden>이용 통계를 불러오지 못했습니다.</p>
           <div id="operatorUsageData" hidden>
             <p><time id="operatorUsageDay"></time> · <span>KST 기준</span></p>
             <p><span>순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
+            <section aria-labelledby="trendTitle">
+              <div class="operator-section-head">
+                <h4 id="trendTitle">일별 방문·패보 추이</h4>
+                <select id="usagePeriod" aria-label="조회 기간">
+                  <option value="7">최근 7일</option>
+                  <option value="30" selected>최근 30일</option>
+                  <option value="90">최근 90일</option>
+                  <option value="365">최근 365일</option>
+                </select>
+              </div>
+              <div class="trend-legend"><span class="legend-visit">순 방문 브라우저</span><span class="legend-attempt">입력 시도</span><span class="legend-success">불러오기 성공</span></div>
+              <div id="usageChart" class="usage-chart"></div>
+              <p id="usageTrendNote" class="operator-caption"></p>
+              <details class="operator-data"><summary>날짜별 수치 보기</summary><div id="usageDailyTable" class="operator-table-wrap usage-history-table"></div></details>
+            </section>
             <table class="usage-table">
               <thead><tr><th scope="col">패보 출처</th><th scope="col">입력 시도</th><th scope="col">불러오기 성공</th></tr></thead>
               <tbody>
@@ -135,12 +150,6 @@
             <div><dt>마지막 조회</dt><dd id="usageLastAttempt" class="metric-time">—</dd><small>한국시간</small></div>
           </dl>
           <div id="operatorFlow" class="operator-flow"></div>
-          <section class="operator-block" aria-labelledby="trendTitle">
-            <div class="operator-section-head"><div><h3 id="trendTitle">일별 패보 조회 추이</h3><small>한국시간 · 조회 시도 기준</small></div><select id="usagePeriod" aria-label="조회 기간"><option value="7">최근 7일</option><option value="30">최근 30일</option></select></div>
-            <div class="trend-legend"><span class="legend-attempt">조회 시도</span><span class="legend-success">성공</span><span class="legend-failure">실패</span></div>
-            <div id="usageChart" class="usage-chart"></div><p id="usageTrendNote" class="operator-caption"></p>
-            <details class="operator-data"><summary>날짜별 수치 보기</summary><div id="usageDailyTable" class="operator-table-wrap"></div></details>
-          </section>
           <section class="operator-block" aria-labelledby="accountsTitle">
             <div class="operator-section-head"><div><h3 id="accountsTitle">계정 현황</h3><small id="operatorAccountCount"></small></div><select id="accountFilter" aria-label="계정 필터"><option value="all">전체 계정</option><option value="attention">확인 필요</option></select></div>
             <details id="operatorAddAccount" class="operator-data" hidden>
