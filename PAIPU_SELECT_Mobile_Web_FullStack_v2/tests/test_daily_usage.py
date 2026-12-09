@@ -21,9 +21,11 @@ def test_usage_history_uses_seoul_days_and_preserves_today_by_source(monkeypatch
     assert result['first_day'] == '2026-12-08'
     assert result['sources']['majsoul'] == {'attempts': 5, 'successes': 4}
     assert result['history'] == [
-        {'day': '2026-12-08', 'visitors': 2, 'attempts': 3, 'successes': 2},
-        {'day': '2026-12-09', 'visitors': 0, 'attempts': 0, 'successes': 0},
-        {'day': '2026-12-10', 'visitors': 0, 'attempts': 8, 'successes': 5},
+        {'day': '2026-12-08', 'visitors': 2, 'attempts': 3, 'successes': 2,
+         'sources': {'miai': {'attempts': 3, 'successes': 2}}},
+        {'day': '2026-12-09', 'visitors': 0, 'attempts': 0, 'successes': 0, 'sources': {}},
+        {'day': '2026-12-10', 'visitors': 0, 'attempts': 8, 'successes': 5,
+         'sources': {'majsoul': {'attempts': 5, 'successes': 4}, 'gokujan': {'attempts': 3, 'successes': 1}}},
     ]
 
 

@@ -707,14 +707,6 @@ async function refreshUsage(key){
  }
  if(key!==$('operatorKeyInput').value)return;
  globalThis.PaipuOperatorDashboard.renderUsage(data);
- $('operatorUsageDay').dateTime=data.day;
- $('operatorUsageDay').textContent=data.day;
- $('operatorUsageVisitors').textContent=String(data.visitors);
- for(const row of panel.querySelectorAll('[data-usage-source]')){
-  const totals=data.sources[row.dataset.usageSource];
-  row.cells[1].textContent=String(totals.attempts);
-  row.cells[2].textContent=String(totals.successes);
- }
  $('operatorUsageError').hidden=true;
  $('operatorUsageData').hidden=false;
  panel.hidden=false;

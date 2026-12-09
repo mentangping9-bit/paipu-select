@@ -7,7 +7,7 @@ const locale=()=>({ko:'ko-KR',en:'en-GB',ja:'ja-JP'}[I.language]);
 const number=n=>new Intl.NumberFormat(locale()).format(n??0);
 const date=n=>n?new Intl.DateTimeFormat(locale(),{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(n*1000)):t('없음');
 const shortDay=s=>s?s.slice(5).replace('-','/'):t('없음');
-let snapshot=null, usageSnapshot=null, expanded=null;
+let snapshot=null, usageSnapshot=null, selectedUsageDay=null, expanded=null;
 const trendSeries=[
  ['visitors','chart-visit','순 방문 브라우저'],
  ['attempts','chart-attempt','입력 시도'],
@@ -70,12 +70,26 @@ function renderAccounts(){
  $('usageCards').replaceChildren(table);$('accountFilterEmpty').hidden=rows.length!==0;
  $('accountFilterEmpty').textContent=t(snapshot.accounts.length?'확인이 필요한 계정이 없습니다.':'등록된 조회 계정이 없습니다.');
 }
+function renderUsageDay(day){
+ const visitors=$('operatorUsageVisitors');
+ visitors.textContent=day?number(day.visitors):'';
+ for(const row of $('operatorUsage').querySelectorAll('[data-usage-source]')){
+  const counts=day?.sources?.[row.dataset.usageSource];
+  row.cells[1].textContent=day?number(counts?.attempts):'';
+  row.cells[2].textContent=day?number(counts?.successes):'';
+ }
+}
 function renderTrend(){
  const days=(usageSnapshot?.history||[]).slice(-Number($('usagePeriod').value||30));
+ const picker=$('usageDaySelect');
+ picker.replaceChildren();
+ picker.disabled=!days.length;
+ picker.onchange=null;
  if(!days.length){
   $('usageChart').replaceChildren();
   $('usageDailyTable').replaceChildren();
   $('usageTrendNote').textContent=usageSnapshot?t('선택한 기간의 기록이 없습니다.'):'';
+  renderUsageDay(null);
   return;
  }
  const max=Math.max(1,...days.flatMap(d=>trendSeries.map(([metric])=>d[metric])));
@@ -85,6 +99,7 @@ function renderTrend(){
  function shape(tag,attrs,text){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));if(text!==undefined)node.textContent=text;svg.append(node);return node;}
  const x=i=>left+(right-left)*(days.length<=1?.5:i/(days.length-1)), y=v=>base-plot*v/top;
  for(const v of [0,top/2,top]){shape('line',{x1:left,y1:y(v),x2:right,y2:y(v),class:'chart-grid'});shape('text',{x:left-9,y:y(v)+4,'text-anchor':'end',class:'chart-label'},number(v));}
+ const cursor=shape('line',{y1:y(top),y2:base,class:'chart-cursor'});
  const ticks=Math.min(days.length,5);
  for(let tick=0;tick<ticks;tick++){
   const i=ticks===1?0:Math.round(tick*(days.length-1)/(ticks-1));
@@ -99,18 +114,48 @@ function renderTrend(){
    const title=document.createElementNS(ns,'title');title.textContent=d.day+' · '+t(label)+' '+number(d[metric]);dot.append(title);
   });
  }
+ const markers=trendSeries.map(([,cls])=>shape('circle',{r:5,class:'chart-marker '+cls}));
+ function selectDay(index){
+  if(index<0||index>=days.length)return;
+  const day=days[index], px=String(x(index));
+  selectedUsageDay=day.day;
+  picker.value=day.day;
+  cursor.setAttribute('x1',px);cursor.setAttribute('x2',px);
+  trendSeries.forEach(([metric],i)=>{
+   markers[i].setAttribute('cx',px);markers[i].setAttribute('cy',String(y(day[metric])));
+  });
+  renderUsageDay(day);
+ }
+ for(const day of days){
+  const option=el('option',day.day);
+  option.value=day.day;
+  picker.append(option);
+ }
+ picker.onchange=()=>selectDay(days.findIndex(day=>day.day===picker.value));
+ svg.onclick=event=>{
+  const bounds=svg.getBoundingClientRect();
+  if(!bounds.width)return;
+  const px=(event.clientX-bounds.left)*w/bounds.width;
+  const index=Math.round((px-left)*(days.length-1)/(right-left));
+  selectDay(Math.max(0,Math.min(days.length-1,index)));
+ };
+ const previous=days.findIndex(day=>day.day===selectedUsageDay);
+ selectDay(previous>=0?previous:days.length-1);
  $('usageChart').replaceChildren(svg);
- $('usageTrendNote').textContent=t('일별 기록: {day}부터 · 이전 기록 없음',{day:usageSnapshot.first_day});
+ $('usageTrendNote').textContent=t('그래프에서 날짜를 누르면 출처별 건수가 표시됩니다.')+' '+
+  t('일별 기록: {day}부터 · 이전 기록 없음',{day:usageSnapshot.first_day});
  const table=el('table',undefined,'operator-daily'), header=table.createTHead().insertRow();
  for(const label of ['날짜',...trendSeries.map(([, ,label])=>label)]){const th=el('th',t(label));th.scope='col';header.append(th);}
  const body=table.createTBody();
- for(const d of [...days].reverse()){
-  const row=body.insertRow(),th=el('th',d.day);th.scope='row';row.append(th);
+ for(let i=days.length-1;i>=0;i--){
+  const d=days[i], row=body.insertRow(),th=el('th');th.scope='row';row.append(th);
+  const button=el('button',d.day,'usage-day-button');button.type='button';
+  button.onclick=()=>selectDay(i);th.append(button);
   for(const [metric] of trendSeries)row.insertCell().textContent=number(d[metric]);
  }
  $('usageDailyTable').replaceChildren(table);
 }
-function renderUsage(data){usageSnapshot=data;renderTrend();}
+function renderUsage(data){usageSnapshot=data;if(!data)selectedUsageDay=null;renderTrend();}
 function render(data){
  snapshot=data;
  const controls=data.controls;

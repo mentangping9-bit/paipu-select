@@ -143,3 +143,11 @@ html[data-mortal-remote="ready"] [data-mortal-paused]{display:none!important}
 
 #trendTitle{margin:0;font-size:14px}
 .usage-history-table{max-height:24rem;overflow-y:auto}
+.usage-chart svg{cursor:crosshair}
+.chart-cursor{stroke:#a09aaf;stroke-width:1.5;stroke-dasharray:4 4}
+.chart-marker{stroke-width:2;stroke:#fffaf4}
+.usage-day-detail{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:14px}
+.usage-day-detail label{font-size:13px;font-weight:700}
+.usage-day-detail select{width:auto;min-height:36px;margin:0;padding:4px 8px}
+.usage-day-detail p{margin:0;font-size:12px}
+.usage-day-button{color:#655481;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:30px}

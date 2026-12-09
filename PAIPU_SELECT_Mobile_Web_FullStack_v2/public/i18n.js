@@ -127,6 +127,8 @@ const messages = {
   "최근 90일": {"en":"Last 90 days","ja":"直近90日"},
   "최근 365일": {"en":"Last 365 days","ja":"直近365日"},
   "일별 방문·패보 추이": {"en":"Daily visits and replays","ja":"日別の訪問・牌譜の推移"},
+  "날짜별 상세": {"en":"Daily breakdown","ja":"日別の内訳"},
+  "그래프에서 날짜를 누르면 출처별 건수가 표시됩니다.": {"en":"Select a day on the chart to see counts by source.","ja":"グラフの日付を選ぶと、種類別の件数が表示されます。"},
   "날짜별 수치 보기": {"ko": "날짜별 수치 보기", "en": "Show daily figures", "ja": "日別の数値を表示"},
   "계정 현황": {"ko": "계정 현황", "en": "Account overview", "ja": "アカウント状況"},
   "계정 필터": {"ko": "계정 필터", "en": "Account filter", "ja": "アカウント絞り込み"},

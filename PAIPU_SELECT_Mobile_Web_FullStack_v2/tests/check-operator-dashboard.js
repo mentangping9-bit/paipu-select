@@ -12,6 +12,11 @@ class Element {
 }
 const html=fs.readFileSync('public/index.html','utf8');
 for(const m of html.matchAll(/id="([^"]+)"/g)){assert.ok(!nodes[m[1]],'Duplicate HTML ID '+m[1]);const n=new Element();n.id=m[1];}
+const sourceRows=[...html.matchAll(/data-usage-source="([^"]+)"/g)].map(([,source])=>({
+ dataset:{usageSource:source},cells:[new Element(),new Element(),new Element()],
+}));
+nodes.operatorUsage.querySelectorAll=()=>sourceRows;
+const source=(name)=>sourceRows.find(r=>r.dataset.usageSource===name).cells.slice(1).map(n=>n.textContent);
 nodes.usagePeriod.value='7';nodes.accountFilter.value='all';nodes.accountSlot.value='1';
 const events={};
 const document={documentElement:{lang:'ko'},getElementById:id=>nodes[id],createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[],createTreeWalker:()=>({nextNode:()=>false}),addEventListener:(k,v)=>events[k]=v,dispatchEvent:e=>events[e.type]?.(e)};
@@ -29,12 +34,26 @@ assert.equal(nodes.usageTodayTotal.textContent,'190');assert.equal(nodes.usageAl
 assert.equal(all(nodes.usageCards,'button').length,20);assert.ok(!text(nodes.usageCards).includes('@example.com'),'Emails must remain folded');
 assert.ok(text(nodes.usageCards).includes('정상'),'Old 540 history must not mark recovered accounts as unhealthy');
 assert.equal(nodes.usageChart.children.length,0,'Account lookup counters must not render the traffic chart');
-const history=Array.from({length:365},(_,i)=>({day:new Date(Date.UTC(2025,11,11+i)).toISOString().slice(0,10),visitors:i===364?14:2,attempts:18,successes:11}));
+const history=Array.from({length:365},(_,i)=>({day:new Date(Date.UTC(2025,11,11+i)).toISOString().slice(0,10),visitors:i===364?14:2,attempts:18,successes:11,
+ sources:i===364?{miai:{attempts:18,successes:11}}:{gokujan:{attempts:18,successes:11}}}));
 D.renderUsage({first_day:'2025-12-11',history});
 assert.equal(all(nodes.usageChart,'polyline').length,3);
 assert.equal(all(nodes.usageDailyTable,'tr').length,8);
 assert.match(text(nodes.usageChart),/순 방문 브라우저 14/);
 assert.match(text(nodes.usageDailyTable),/2026-12-10/);
+assert.equal(nodes.usageDaySelect.value,'2026-12-10');
+assert.deepEqual(source('miai'),['18','11']);
+const chart=nodes.usageChart.children[0];
+chart.getBoundingClientRect=()=>({left:10,width:360});
+chart.onclick({clientX:10+55/2});
+assert.equal(nodes.usageDaySelect.value,'2026-12-04');
+assert.deepEqual(source('miai'),['0','0']);
+assert.deepEqual(source('gokujan'),['18','11']);
+assert.equal(nodes.operatorUsageVisitors.textContent,'2');
+nodes.usageDaySelect.value='2026-12-10';nodes.usageDaySelect.onchange();
+assert.deepEqual(source('miai'),['18','11']);
+all(nodes.usageDailyTable,'button').at(-1).onclick();
+assert.equal(nodes.usageDaySelect.value,'2026-12-04');
 const button=nodes['account-toggle-1'];button.onclick();
 assert.equal(nodes['account-toggle-1'].attributes['aria-expanded'],'true');assert.ok(text(nodes['account-detail-1']).includes('private0@example.com'));
 nodes['account-toggle-2'].onclick();assert.equal(nodes['account-detail-1'].hidden,true);assert.equal(nodes['account-detail-2'].hidden,false);

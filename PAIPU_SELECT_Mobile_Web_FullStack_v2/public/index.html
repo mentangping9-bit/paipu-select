@@ -75,8 +75,7 @@
           <h3 id="operatorUsageTitle">방문·패보 통계</h3>
           <p id="operatorUsageError" role="status" hidden>이용 통계를 불러오지 못했습니다.</p>
           <div id="operatorUsageData" hidden>
-            <p><time id="operatorUsageDay"></time> · <span>KST 기준</span></p>
-            <p><span>순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
+            <p class="operator-caption">KST 기준</p>
             <section aria-labelledby="trendTitle">
               <div class="operator-section-head">
                 <h4 id="trendTitle">일별 방문·패보 추이</h4>
@@ -90,8 +89,12 @@
               <div class="trend-legend"><span class="legend-visit">순 방문 브라우저</span><span class="legend-attempt">입력 시도</span><span class="legend-success">불러오기 성공</span></div>
               <div id="usageChart" class="usage-chart"></div>
               <p id="usageTrendNote" class="operator-caption"></p>
-              <details class="operator-data"><summary>날짜별 수치 보기</summary><div id="usageDailyTable" class="operator-table-wrap usage-history-table"></div></details>
             </section>
+            <div class="usage-day-detail">
+              <label for="usageDaySelect">날짜별 상세</label>
+              <select id="usageDaySelect"></select>
+              <p><span>순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
+            </div>
             <table class="usage-table">
               <thead><tr><th scope="col">패보 출처</th><th scope="col">입력 시도</th><th scope="col">불러오기 성공</th></tr></thead>
               <tbody>
@@ -103,6 +106,7 @@
                 <tr data-usage-source="mortal"><th scope="row">모탈</th><td></td><td></td></tr>
               </tbody>
             </table>
+            <details class="operator-data"><summary>날짜별 수치 보기</summary><div id="usageDailyTable" class="operator-table-wrap usage-history-table"></div></details>
           </div>
         </section>
         <section id="accountUsage" hidden>
