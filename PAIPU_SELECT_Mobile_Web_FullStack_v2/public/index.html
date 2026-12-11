@@ -69,7 +69,7 @@
         <a class="btn outline" href="https://riichi.miai.moe/" target="_blank" rel="noopener noreferrer">Miai 바로가기 ↗</a>
         <p class="hint">Miai에서 작혼 공유 링크를 분석한 뒤, 결과 페이지 주소를 복사해 여기에 붙여넣으세요.</p>
       </div>
-      <p id="replaySourceNotice" class="hint" hidden>작혼 공유 링크는 리코셰를 통해 불러옵니다.</p>
+      <p id="replaySourceNotice" class="hint replay-source-notice" hidden><span>작혼 패보 변환은 리코셰(Ricochet)를 사용하고 있습니다.</span> <a class="source-link" href="https://ricochet.cn/" target="_blank" rel="noopener noreferrer">Ricochet 바로가기 ↗</a></p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
       <div class="notice" id="sharedSetup" hidden><strong>공용 조회 계정 설정</strong><p id="sharedSetupDetail"></p></div>
       <section class="auth-box operator-panel" id="authPanel" hidden>
@@ -79,7 +79,14 @@
           <h3 id="operatorUsageTitle">방문·패보 통계</h3>
           <p id="operatorUsageError" role="status" hidden>이용 통계를 불러오지 못했습니다.</p>
           <div id="operatorUsageData" hidden>
-            <p class="operator-caption">KST 기준</p>
+            <p class="operator-caption">KST 기준 · 리코셰 전환 이후 통합 집계</p>
+            <dl class="operator-metrics usage-summary-metrics">
+              <div><dt>오늘 방문</dt><dd id="usageTodayVisitors">—</dd><small id="usageTodayReplays"></small></div>
+              <div><dt>선택 기간 합산 방문</dt><dd id="usagePeriodVisitors">—</dd><small id="usagePeriodReplays"></small></div>
+              <div><dt>누적 합산 방문</dt><dd id="usageAllVisitors">—</dd><small id="usageAllVisitorsSince"></small></div>
+              <div><dt>누적 패보 성공</dt><dd id="usageAllSuccesses">—</dd><small id="usageAllReplaysDetail"></small></div>
+            </dl>
+            <p class="operator-caption">합산 방문 수는 일별 순 방문 브라우저의 합계입니다. 같은 브라우저가 다른 날 다시 방문하면 날짜마다 1회 집계됩니다.</p>
             <section aria-labelledby="trendTitle">
               <div class="operator-section-head">
                 <h4 id="trendTitle">일별 방문·패보 추이</h4>
@@ -95,20 +102,23 @@
               <p id="usageTrendNote" class="operator-caption"></p>
             </section>
             <div class="usage-day-detail">
-              <label for="usageDaySelect">날짜별 상세</label>
+              <label for="usageDaySelect">상세 보기</label>
               <select id="usageDaySelect"></select>
-              <p><span>순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
+              <p><span id="operatorUsageVisitorsLabel">순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
             </div>
             <table class="usage-table">
               <thead><tr><th scope="col">패보 출처</th><th scope="col">입력 시도</th><th scope="col">불러오기 성공</th></tr></thead>
               <tbody>
-                <tr data-usage-source="majsoul"><th scope="row">작혼</th><td></td><td></td></tr>
+                <tr data-usage-source="majsoul"><th scope="row">작혼 (리코셰)</th><td></td><td></td></tr>
                 <tr data-usage-source="miai"><th scope="row">Miai</th><td></td><td></td></tr>
                 <tr data-usage-source="gokujan"><th scope="row">고쿠잔</th><td></td><td></td></tr>
                 <tr data-usage-source="tenhou"><th scope="row">천봉 링크</th><td></td><td></td></tr>
                 <tr data-usage-source="json"><th scope="row">패보 JSON</th><td></td><td></td></tr>
                 <tr data-usage-source="mortal"><th scope="row">모탈</th><td></td><td></td></tr>
               </tbody>
+              <tfoot>
+                <tr class="usage-total-row"><th scope="row">합계</th><td id="usageSourceTotalAttempts"></td><td id="usageSourceTotalSuccesses"></td></tr>
+              </tfoot>
             </table>
             <details class="operator-data"><summary>날짜별 수치 보기</summary><div id="usageDailyTable" class="operator-table-wrap usage-history-table"></div></details>
           </div>
@@ -151,6 +161,7 @@
               <button id="operatorReplayOpen" type="button" class="btn outline" hidden>변환한 국 보기</button>
             </div>
           </section>
+          <p class="operator-caption">아래 수치는 공용 작혼 계정 직접 조회 기준입니다.</p>
           <dl class="operator-metrics">
             <div><dt>오늘 조회</dt><dd id="usageTodayTotal">—</dd><small id="usageTodayOutcomes"></small></div>
             <div><dt>누적 조회</dt><dd id="usageAllTotal">—</dd><small>집계 시작 이후</small></div>
@@ -231,6 +242,7 @@
     <footer>
       <p>PAIPU SELECT · 비공식 팬 제작 도구 <span id="buildVersion"></span></p>
       <p>작혼, 천봉, NAGA와 제휴하지 않았습니다. JSON 파일은 브라우저에서만 처리됩니다. 작혼 링크 조회에는 변환 서버를 이용합니다.</p>
+      <p class="footer-credit"><span>작혼 패보 변환은 리코셰(Ricochet)를 사용하고 있습니다.</span> <a class="source-link" href="https://ricochet.cn/" target="_blank" rel="noopener noreferrer">ricochet.cn ↗</a></p>
       <img class="contact-badge" src="./assets/discord-contact.webp?v=3" width="960" height="240" lang="en" alt="Contact on Discord at tamamo_0523" decoding="async">
     </footer>
   </main>
