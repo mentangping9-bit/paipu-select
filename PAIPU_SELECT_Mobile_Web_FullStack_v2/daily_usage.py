@@ -65,19 +65,32 @@ class DailyUsage:
         day = self.clock().astimezone(SEOUL).date()
         start = day - timedelta(days=HISTORY_DAYS - 1)
         rows = self._query("""
-            WITH first_seen AS (
-                SELECT min(day) AS first_day FROM paipu_private.daily_usage WHERE day <= %s
+            WITH bounds AS (
+                SELECT %s::date AS today, %s::date AS start_day
+            ), first_seen AS (
+                SELECT min(day) AS first_day FROM paipu_private.daily_usage, bounds WHERE day <= bounds.today
+            ), all_time AS (
+                SELECT NULL::date AS day, source, sum(attempts)::bigint AS attempts, sum(successes)::bigint AS successes
+                FROM paipu_private.daily_usage, bounds WHERE day <= bounds.today GROUP BY source
             ), tallies AS (
                 SELECT day, source, sum(attempts)::bigint AS attempts, sum(successes)::bigint AS successes
-                FROM paipu_private.daily_usage WHERE day BETWEEN %s AND %s GROUP BY day, source
+                FROM paipu_private.daily_usage, bounds WHERE day BETWEEN bounds.start_day AND bounds.today
+                GROUP BY day, source
+            ), combined AS (
+                SELECT day, source, attempts, successes FROM all_time
+                UNION ALL
+                SELECT day, source, attempts, successes FROM tallies
             )
-            SELECT first_day, day, source, attempts, successes FROM first_seen LEFT JOIN tallies ON true
-            """, (day, start, day), read=True)
+            SELECT first_day, day, source, attempts, successes FROM first_seen LEFT JOIN combined ON true
+            """, (day, start), read=True)
         first_day = rows[0][0]
         by_day = {}
+        all_counts = {}
         for _, recorded_day, source, attempts, successes in rows:
             if recorded_day is not None:
                 by_day.setdefault(recorded_day, {})[source] = (attempts, successes)
+            elif source is not None:
+                all_counts[source] = (attempts, successes)
         history = []
         if first_day is not None:
             current = max(start, first_day)
@@ -91,6 +104,16 @@ class DailyUsage:
                                 'successes': sum(row['successes'] for row in sources.values()),
                                 'sources': sources})
                 current += timedelta(days=1)
+        total_sources = {source: {'attempts': all_counts.get(source, (0, 0))[0],
+                                  'successes': all_counts.get(source, (0, 0))[1]}
+                         for source in SOURCES}
+        totals = {
+            'days': (day - first_day).days + 1 if first_day is not None else 0,
+            'visitors': all_counts.get('visit', (0, 0))[0],
+            'attempts': sum(row['attempts'] for row in total_sources.values()),
+            'successes': sum(row['successes'] for row in total_sources.values()),
+            'sources': total_sources,
+        }
         latest = history[-1] if history else {'visitors': 0, 'sources': {}}
         return {
             'day': day.isoformat(),
@@ -98,5 +121,6 @@ class DailyUsage:
             'sources': {source: latest['sources'].get(source, {'attempts': 0, 'successes': 0})
                         for source in SOURCES},
             'first_day': first_day.isoformat() if first_day else None,
+            'totals': totals,
             'history': history,
         }

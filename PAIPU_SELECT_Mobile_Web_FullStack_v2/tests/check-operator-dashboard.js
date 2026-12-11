@@ -36,13 +36,34 @@ assert.ok(text(nodes.usageCards).includes('정상'),'Old 540 history must not ma
 assert.equal(nodes.usageChart.children.length,0,'Account lookup counters must not render the traffic chart');
 const history=Array.from({length:365},(_,i)=>({day:new Date(Date.UTC(2025,11,11+i)).toISOString().slice(0,10),visitors:i===364?14:2,attempts:18,successes:11,
  sources:i===364?{miai:{attempts:18,successes:11}}:{gokujan:{attempts:18,successes:11}}}));
-D.renderUsage({first_day:'2025-12-11',history});
+const totals={days:400,visitors:1000,attempts:7200,successes:4400,sources:{majsoul:{attempts:300,successes:250},miai:{attempts:18,successes:11},gokujan:{attempts:6882,successes:4139}}};
+D.renderUsage({first_day:'2025-11-06',visitors:14,totals,history});
 assert.equal(all(nodes.usageChart,'polyline').length,3);
 assert.equal(all(nodes.usageDailyTable,'tr').length,8);
 assert.match(text(nodes.usageChart),/순 방문 브라우저 14/);
 assert.match(text(nodes.usageDailyTable),/2026-12-10/);
+assert.equal(nodes.usageTodayVisitors.textContent,'14');
+assert.equal(nodes.usagePeriodVisitors.textContent,'26');
+assert.equal(nodes.usageAllVisitors.textContent,'1,000');
+assert.equal(nodes.usageAllSuccesses.textContent,'4,400');
+assert.match(nodes.usageAllVisitorsSince.textContent,/2025-11-06부터 400일 합산/);
+assert.match(nodes.usageAllReplaysDetail.textContent,/작혼\(리코셰\) 250/);
 assert.equal(nodes.usageDaySelect.value,'2026-12-10');
 assert.deepEqual(source('miai'),['18','11']);
+assert.equal(nodes.usageSourceTotalAttempts.textContent,'18');
+assert.equal(nodes.usageSourceTotalSuccesses.textContent,'11');
+nodes.usageDaySelect.value='all';nodes.usageDaySelect.onchange();
+assert.equal(nodes.operatorUsageVisitors.textContent,'1,000');
+assert.equal(nodes.operatorUsageVisitorsLabel.textContent,'일별 순 방문 합산');
+assert.deepEqual(source('majsoul'),['300','250']);
+assert.equal(nodes.usageSourceTotalAttempts.textContent,'7,200');
+assert.equal(nodes.usageSourceTotalSuccesses.textContent,'4,400');
+nodes.usageDaySelect.value='period';nodes.usageDaySelect.onchange();
+assert.equal(nodes.operatorUsageVisitors.textContent,'26');
+assert.deepEqual(source('gokujan'),['108','66']);
+assert.deepEqual(source('miai'),['18','11']);
+assert.equal(nodes.usageSourceTotalAttempts.textContent,'126');
+assert.equal(nodes.usageSourceTotalSuccesses.textContent,'77');
 const chart=nodes.usageChart.children[0];
 chart.getBoundingClientRect=()=>({left:10,width:360});
 chart.onclick({clientX:10+55/2});
@@ -50,6 +71,7 @@ assert.equal(nodes.usageDaySelect.value,'2026-12-04');
 assert.deepEqual(source('miai'),['0','0']);
 assert.deepEqual(source('gokujan'),['18','11']);
 assert.equal(nodes.operatorUsageVisitors.textContent,'2');
+assert.equal(nodes.operatorUsageVisitorsLabel.textContent,'순 방문 브라우저');
 nodes.usageDaySelect.value='2026-12-10';nodes.usageDaySelect.onchange();
 assert.deepEqual(source('miai'),['18','11']);
 all(nodes.usageDailyTable,'button').at(-1).onclick();
@@ -60,8 +82,8 @@ nodes['account-toggle-2'].onclick();assert.equal(nodes['account-detail-1'].hidde
 nodes['account-toggle-2'].onclick();assert.ok(!text(nodes.usageCards).includes('@example.com'));
 nodes.accountFilter.value='attention';nodes.accountFilter.onchange();assert.equal(all(nodes.usageCards,'button').length,1);assert.equal(all(nodes.usageCards,'button')[0].textContent,'4');
 accounts[3].rate_limit_seconds=accounts[3].cooldown_seconds=0;D.render(data);assert.equal(nodes.accountFilterEmpty.hidden,false);
-nodes.accountFilter.value='all';nodes.usagePeriod.value='30';nodes.usagePeriod.onchange();assert.equal(all(nodes.usageDailyTable,'tr').length,31);
-nodes.usagePeriod.value='365';nodes.usagePeriod.onchange();assert.equal(all(nodes.usageDailyTable,'tr').length,366);
+nodes.accountFilter.value='all';nodes.usagePeriod.value='30';nodes.usagePeriod.onchange();assert.equal(all(nodes.usageDailyTable,'tr').length,31);assert.equal(nodes.usagePeriodVisitors.textContent,'72');
+nodes.usagePeriod.value='365';nodes.usagePeriod.onchange();assert.equal(all(nodes.usageDailyTable,'tr').length,366);assert.equal(nodes.usagePeriodVisitors.textContent,'742');
 for(const language of ['en','ja','ko']){c.PaipuI18n.setLanguage(language);D.render(data);assert.equal(nodes.usageTodayTotal.textContent,'190');}
 // Rendering does not update counters, provider state, or the raw data.
 accounts[3].rate_limit_seconds=accounts[3].cooldown_seconds=1000;assert.equal(JSON.stringify(data),original);
@@ -76,7 +98,11 @@ for(const [language,step] of [['ja','メール送信'],['en','Send email']]){
 }
 c.PaipuI18n.setLanguage('ko');D.clear();
 assert.equal(nodes.usageChart.children.length,0);
+assert.equal(nodes.usageAllVisitors.textContent,'—');
 D.renderUsage({first_day:null,history:[]});assert.match(nodes.usageTrendNote.textContent,/기록이 없습니다/);
+assert.equal(nodes.usageAllVisitors.textContent,'0');
+assert.equal(nodes.usageAllVisitorsSince.textContent,'기록 없음');
+assert.ok(html.includes('href="https://ricochet.cn/" target="_blank" rel="noopener noreferrer"'),'Ricochet attribution link must be present');
 assert.equal(nodes.sdkIncidentPanel.hidden,true);assert.equal(nodes.sdkIncidentList.children.length,0);
 D.render({accounts:[],daily_usage:{days:[]}});assert.equal(nodes.usageTodayTotal.textContent,'0');assert.equal(nodes.usageLastAttempt.textContent,'없음');
 console.log('PASS: dashboard totals, private folded details, recovered status, filters, period controls, unknown dates, empty data, multilingual rerenders and no network/data mutation');

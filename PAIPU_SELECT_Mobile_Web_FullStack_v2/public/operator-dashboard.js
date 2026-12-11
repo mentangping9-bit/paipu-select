@@ -70,17 +70,67 @@ function renderAccounts(){
  $('usageCards').replaceChildren(table);$('accountFilterEmpty').hidden=rows.length!==0;
  $('accountFilterEmpty').textContent=t(snapshot.accounts.length?'확인이 필요한 계정이 없습니다.':'등록된 조회 계정이 없습니다.');
 }
-function renderUsageDay(day){
- const visitors=$('operatorUsageVisitors');
- visitors.textContent=day?number(day.visitors):'';
+function sumDays(list){
+ const sources={};
+ let visitors=0,attempts=0,successes=0;
+ for(const d of list||[]){
+  visitors+=d.visitors||0;
+  attempts+=d.attempts||0;
+  successes+=d.successes||0;
+  for(const [name,counts] of Object.entries(d.sources||{})){
+   const entry=sources[name]||(sources[name]={attempts:0,successes:0});
+   entry.attempts+=counts.attempts||0;
+   entry.successes+=counts.successes||0;
+  }
+ }
+ return {days:(list||[]).length,visitors,attempts,successes,sources};
+}
+function allTotals(data){
+ return data?.totals||sumDays(data?.history);
+}
+function renderUsageSummary(days){
+ if(!usageSnapshot){
+  for(const id of ['usageTodayVisitors','usagePeriodVisitors','usageAllVisitors','usageAllSuccesses'])$(id).textContent='—';
+  for(const id of ['usageTodayReplays','usagePeriodReplays','usageAllVisitorsSince','usageAllReplaysDetail'])$(id).textContent='';
+  return;
+ }
+ const history=usageSnapshot.history||[];
+ const latest=history[history.length-1]||null;
+ const todayVisitors=usageSnapshot.visitors??latest?.visitors??0;
+ const todayAttempts=latest?latest.attempts:Object.values(usageSnapshot.sources||{}).reduce((s,r)=>s+(r.attempts||0),0);
+ const todaySuccesses=latest?latest.successes:Object.values(usageSnapshot.sources||{}).reduce((s,r)=>s+(r.successes||0),0);
+ const period=sumDays(days);
+ const total=allTotals(usageSnapshot);
+ $('usageTodayVisitors').textContent=number(todayVisitors);
+ $('usageTodayReplays').textContent=t('패보 입력 {a} · 성공 {s}',{a:number(todayAttempts),s:number(todaySuccesses)});
+ $('usagePeriodVisitors').textContent=number(period.visitors);
+ $('usagePeriodReplays').textContent=days.length
+  ?t('{n}일 합산 · 입력 {a} · 성공 {s}',{n:number(days.length),a:number(period.attempts),s:number(period.successes)})
+  :t('선택한 기간의 기록이 없습니다.');
+ $('usageAllVisitors').textContent=number(total.visitors);
+ $('usageAllVisitorsSince').textContent=usageSnapshot.first_day
+  ?t('{day}부터 {n}일 합산',{day:usageSnapshot.first_day,n:number(total.days||history.length)})
+  :t('기록 없음');
+ $('usageAllSuccesses').textContent=number(total.successes);
+ $('usageAllReplaysDetail').textContent=t('입력 {a} · 작혼(리코셰) {r}',{a:number(total.attempts),r:number(total.sources?.majsoul?.successes||0)});
+}
+function renderUsageDay(day,isAggregate=false){
+ $('operatorUsageVisitorsLabel').textContent=t(isAggregate?'일별 순 방문 합산':'순 방문 브라우저');
+ $('operatorUsageVisitors').textContent=day?number(day.visitors):'';
+ let attempts=0,successes=0;
  for(const row of $('operatorUsage').querySelectorAll('[data-usage-source]')){
   const counts=day?.sources?.[row.dataset.usageSource];
+  attempts+=counts?.attempts||0;
+  successes+=counts?.successes||0;
   row.cells[1].textContent=day?number(counts?.attempts):'';
   row.cells[2].textContent=day?number(counts?.successes):'';
  }
+ $('usageSourceTotalAttempts').textContent=day?number(day.attempts??attempts):'';
+ $('usageSourceTotalSuccesses').textContent=day?number(day.successes??successes):'';
 }
 function renderTrend(){
  const days=(usageSnapshot?.history||[]).slice(-Number($('usagePeriod').value||30));
+ renderUsageSummary(days);
  const picker=$('usageDaySelect');
  picker.replaceChildren();
  picker.disabled=!days.length;
@@ -92,6 +142,8 @@ function renderTrend(){
   renderUsageDay(null);
   return;
  }
+ const period=sumDays(days);
+ const total=allTotals(usageSnapshot);
  const max=Math.max(1,...days.flatMap(d=>trendSeries.map(([metric])=>d[metric])));
  const top=Math.ceil(max/4)*4, w=720,h=222,left=55,right=690,base=174,plot=148;
  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
@@ -115,23 +167,44 @@ function renderTrend(){
   });
  }
  const markers=trendSeries.map(([,cls])=>shape('circle',{r:5,class:'chart-marker '+cls}));
+ function setCursorVisible(visible){
+  const state=visible?'visible':'hidden';
+  cursor.setAttribute('visibility',state);
+  for(const marker of markers)marker.setAttribute('visibility',state);
+ }
+ function selectAggregate(key,entry){
+  selectedUsageDay=key;
+  picker.value=key;
+  setCursorVisible(false);
+  renderUsageDay(entry,true);
+ }
  function selectDay(index){
   if(index<0||index>=days.length)return;
   const day=days[index], px=String(x(index));
   selectedUsageDay=day.day;
   picker.value=day.day;
+  setCursorVisible(true);
   cursor.setAttribute('x1',px);cursor.setAttribute('x2',px);
   trendSeries.forEach(([metric],i)=>{
    markers[i].setAttribute('cx',px);markers[i].setAttribute('cy',String(y(day[metric])));
   });
-  renderUsageDay(day);
+  renderUsageDay(day,false);
+ }
+ for(const [value,label] of [['all','전체 누적 합산'],['period','선택 기간 합산']]){
+  const option=el('option',t(label));
+  option.value=value;
+  picker.append(option);
  }
  for(const day of days){
   const option=el('option',day.day);
   option.value=day.day;
   picker.append(option);
  }
- picker.onchange=()=>selectDay(days.findIndex(day=>day.day===picker.value));
+ picker.onchange=()=>{
+  if(picker.value==='all')selectAggregate('all',total);
+  else if(picker.value==='period')selectAggregate('period',period);
+  else selectDay(days.findIndex(day=>day.day===picker.value));
+ };
  svg.onclick=event=>{
   const bounds=svg.getBoundingClientRect();
   if(!bounds.width)return;
@@ -139,8 +212,12 @@ function renderTrend(){
   const index=Math.round((px-left)*(days.length-1)/(right-left));
   selectDay(Math.max(0,Math.min(days.length-1,index)));
  };
- const previous=days.findIndex(day=>day.day===selectedUsageDay);
- selectDay(previous>=0?previous:days.length-1);
+ if(selectedUsageDay==='all')selectAggregate('all',total);
+ else if(selectedUsageDay==='period')selectAggregate('period',period);
+ else{
+  const previous=days.findIndex(day=>day.day===selectedUsageDay);
+  selectDay(previous>=0?previous:days.length-1);
+ }
  $('usageChart').replaceChildren(svg);
  $('usageTrendNote').textContent=t('그래프에서 날짜를 누르면 출처별 건수가 표시됩니다.')+' '+
   t('일별 기록: {day}부터 · 이전 기록 없음',{day:usageSnapshot.first_day});
