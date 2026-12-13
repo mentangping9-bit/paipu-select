@@ -45,7 +45,7 @@ const messages = {
   "작혼 패보 변환은 리코셰(Ricochet)를 사용하고 있습니다.": {"en":"Mahjong Soul replay conversion uses Ricochet.","ja":"雀魂の牌譜変換にはRicochetを使用しています。"},
   "Ricochet 바로가기 ↗": {"en":"Open Ricochet ↗","ja":"Ricochetを開く ↗"},
   "Miai 바로가기 ↗": {"en":"Open Miai ↗","ja":"Miaiを開く ↗"},
-  "Miai에서 작혼 공유 링크를 분석한 뒤, 결과 페이지 주소를 복사해 여기에 붙여넣으세요.": {"en":"Review your Mahjong Soul link in Miai, then copy the result page URL and paste it here.","ja":"Miaiで雀魂の共有リンクを解析し、結果ページのURLをコピーしてここに貼り付けてください。"},
+  "작혼 패보 링크를 바로 넣으면 불러오기에 실패하는 경우가 잦습니다. Miai나 고쿠잔(Gokujan)에서 먼저 분석한 뒤, 결과 페이지 주소를 여기에 붙여넣어 주세요.": {"en":"Mahjong Soul replay links often fail to load directly. Review the replay in Miai or Gokujan first, then paste the results page URL here.","ja":"雀魂の牌譜リンクを直接貼り付けると、読み込めないことがよくあります。Miaiや極雀（Gokujan）で先に解析し、結果ページのURLをここに貼り付けてください。"},
   "고쿠잔 또는 Miai의 결과 링크를 붙여넣어 주세요.": {"en":"Paste a completed Gokujan or Miai result link.","ja":"極雀またはMiaiの結果リンクを貼り付けてください。"},
   "변환 형식": {"en":"Output formats","ja":"出力形式"},
   "선택한 국의 제출용 URL": {"en":"Submission URLs for selected rounds","ja":"選んだ局の提出用URL"},
