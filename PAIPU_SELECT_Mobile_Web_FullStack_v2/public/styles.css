@@ -86,10 +86,20 @@ body[data-site-mode="mortal"] :is(#servicePause,.service-notice,.header-note){di
 .mortal-home-form .btn{min-height:46px}
 html[data-replay-scope="public"] .mark{touch-action:manipulation}
 html[data-replay-scope="majsoul"] :is(.tabbar,#servicePause){display:none!important}
-.miai-guide{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px}
+.miai-guide{
+ margin:0 0 16px;
+ padding:12px 14px;
+ border:1px solid #e9d5a9;
+ border-left:4px solid #c8903f;
+ border-radius:8px;
+ background:#fff4dc;
+ color:#533c28;
+}
 .miai-guide[hidden]{display:none}
+.miai-guide h2{font-size:16px;letter-spacing:normal}
+.miai-guide p{margin:5px 0 0;font-size:14px;line-height:1.55}
+.miai-guide-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .miai-guide .btn{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
-.miai-guide .hint{margin:0}
 html[data-private-access="true"] .service-notice{display:none}
 @media(max-width:420px){.tabbar .tab{padding-inline:12px}}
 .operator-mode-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:13px 14px;border:1px solid #e7dbcf;border-radius:9px;background:#fcf7ef}
