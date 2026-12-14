@@ -3,6 +3,8 @@
 - `public/assets/mascot.webp`: original generated chibi mascot based on the
   user-approved PAIPU SELECT UI concept. Transparent, 720×480, about 60 KB.
   No speech bubbles, slogans, or promotional phrases are embedded in the image.
+- `public/assets/mascot-letter.webp`: transparent 512×512 illustration based on
+  the approved letter concept. The notice text and links are HTML.
 - `public/assets/wordmark.svg`: custom two-line vector wordmark traced from the
   user-provided original PAIPU SELECT concept. It preserves the uneven lettering,
   dotted i, check tile and mahjong tile in SELECT, with clean floral accents.
@@ -28,6 +30,7 @@ Paipu Soft Round Korean to respect the upstream Reserved Font Names.
 
 Upstreams (SIL Open Font License; license files in `public/assets`):
 - https://hangeul.naver.com/font (NanumSquareRound Regular, `NanumSquareRoundR.ttf`)
+- https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareRound/NanumSquareRoundEB.woff (ExtraBold, `NanumSquareRoundEB.woff`, for Paipu Display Korean)
 - https://github.com/google/fonts/tree/main/ofl/zenmarugothic (`ZenMaruGothic-Medium.ttf`)
 - https://github.com/google/fonts/tree/main/ofl/nunito (`Nunito[wght].ttf`, save as `nunito.ttf`)
 
