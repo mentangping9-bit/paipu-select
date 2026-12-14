@@ -47,7 +47,7 @@ const messages = {
   "Miai 바로가기 ↗": {"en":"Open Miai ↗","ja":"Miaiを開く ↗"},
   "작혼 패보 불러오기 안내": {"en":"Importing Mahjong Soul replays","ja":"雀魂の牌譜を読み込むには"},
   "작혼 패보 링크를 바로 넣으면 불러오기에 실패하는 경우가 잦습니다.": {"en":"Mahjong Soul replay links often fail to load directly.","ja":"雀魂の牌譜リンクを直接貼り付けると、読み込めないことがよくあります。"},
-  "Miai나 고쿠잔에서 먼저 분석한 뒤, 결과 페이지 링크를 여기에 붙여넣으세요.": {"en":"Review the replay in Miai or Gokujan first, then paste the results page link here.","ja":"Miaiや極雀で先に解析し、結果ページのリンクをここに貼り付けてください。"},
+  "Miai나 고쿠잔에서 먼저 분석한 뒤, 결과 페이지 링크를 넣어주시면 도움이 됩니다.": {"en":"It helps to review the replay in Miai or Gokujan first and paste the results page link here.","ja":"Miaiや極雀で先に解析し、結果ページのリンクをこちらに貼り付けていただけると助かります。"},
   "고쿠잔 바로가기 ↗": {"en":"Open Gokujan ↗","ja":"極雀を開く ↗"},
   "고쿠잔 또는 Miai의 결과 링크를 붙여넣어 주세요.": {"en":"Paste a completed Gokujan or Miai result link.","ja":"極雀またはMiaiの結果リンクを貼り付けてください。"},
   "변환 형식": {"en":"Output formats","ja":"出力形式"},
