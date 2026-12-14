@@ -3,7 +3,7 @@ Copyright (c) 2010, NAVER Corporation (https://www.navercorp.com/) with Reserved
 
 Original font: NanumSquareRound Regular, from https://hangeul.naver.com/font
 License notice source: https://help.naver.com/service/30016/contents/18088?osType=PC&lang=ko
-The local WOFF2 UI subset is a modified version named Paipu Soft Round Korean.
+The local WOFF2 UI subsets are modified versions named Paipu Soft Round Korean and Paipu Display Korean.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
