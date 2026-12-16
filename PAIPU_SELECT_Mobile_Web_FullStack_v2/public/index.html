@@ -50,15 +50,12 @@
     <section class="panel" id="inputPanel">
       <div class="panel-head"><div><h1 id="inputHeading">작혼 패보 불러오기</h1><span class="flower" aria-hidden="true">✿</span></div></div>
       <aside id="miaiGuide" class="miai-guide" aria-label="작혼 패보 불러오기 안내" hidden>
-        <p class="letter-intro">작혼 링크만으로는 패보가 잘 안 열릴 때가 많아요.</p>
+        <p class="letter-intro">작혼 패보 직접 조회가 정상적으로 복구되었어요.</p>
         <img class="letter-mascot" src="./assets/mascot-letter.webp" alt="" width="512" height="512" decoding="async">
-        <p class="letter-tip"><strong>Miai나 고쿠잔</strong>에서 먼저 분석한 뒤
-          <span class="letter-request"><mark>결과 링크</mark>를 넣어주시면 도움이 됩니다<span class="letter-note" aria-hidden="true">♪</span></span>
+        <p class="letter-tip"><strong>작혼 공유 링크</strong>만 그대로 붙여넣어도
+          <span class="letter-request"><mark>바로 변환</mark>하실 수 있습니다<span class="letter-note" aria-hidden="true">♪</span></span>
         </p>
-        <div class="miai-guide-links">
-          <a class="btn" href="https://riichi.miai.moe/" target="_blank" rel="noopener noreferrer">Miai 바로가기</a>
-          <a class="btn" href="https://gokujan.com/" target="_blank" rel="noopener noreferrer">고쿠잔 바로가기</a>
-        </div>
+        <p class="letter-sub">그동안 기다려 주셔서 감사합니다. 공유 문구 전체를 붙여넣어도 바로 불러옵니다.</p>
       </aside>
       <dl class="replay-formats" aria-label="변환 형식">
         <div><dt>NAGA</dt><dd>선택한 국의 제출용 URL</dd></div>
@@ -86,7 +83,6 @@
       </div>
       <p id="serverStatus" class="hint" role="status" aria-live="polite" hidden></p>
       <div id="urlMode" class="input-content"><label id="replayInputLabel" for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" autocapitalize="off" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p id="replayInputHint" class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
-      <p id="replaySourceNotice" class="hint replay-source-notice" hidden><span>작혼 패보 변환은 리코셰(Ricochet)를 사용하고 있습니다.</span> <a class="source-link" href="https://ricochet.cn/" target="_blank" rel="noopener noreferrer">Ricochet 바로가기 ↗</a></p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
       <div class="notice" id="sharedSetup" hidden><strong>공용 조회 계정 설정</strong><p id="sharedSetupDetail"></p></div>
       <section class="auth-box operator-panel" id="authPanel" hidden>
@@ -96,7 +92,7 @@
           <h3 id="operatorUsageTitle">방문·패보 통계</h3>
           <p id="operatorUsageError" role="status" hidden>이용 통계를 불러오지 못했습니다.</p>
           <div id="operatorUsageData" hidden>
-            <p class="operator-caption">KST 기준 · 리코셰 전환 이후 통합 집계</p>
+            <p class="operator-caption">KST 기준 · 통합 집계</p>
             <dl class="operator-metrics usage-summary-metrics">
               <div><dt>오늘 방문</dt><dd id="usageTodayVisitors">—</dd><small id="usageTodayReplays"></small></div>
               <div><dt>선택 기간 합산 방문</dt><dd id="usagePeriodVisitors">—</dd><small id="usagePeriodReplays"></small></div>
@@ -126,7 +122,7 @@
             <table class="usage-table">
               <thead><tr><th scope="col">패보 출처</th><th scope="col">입력 시도</th><th scope="col">불러오기 성공</th></tr></thead>
               <tbody>
-                <tr data-usage-source="majsoul"><th scope="row">작혼 (리코셰)</th><td></td><td></td></tr>
+                <tr data-usage-source="majsoul"><th scope="row">작혼</th><td></td><td></td></tr>
                 <tr data-usage-source="miai"><th scope="row">Miai</th><td></td><td></td></tr>
                 <tr data-usage-source="gokujan"><th scope="row">고쿠잔</th><td></td><td></td></tr>
                 <tr data-usage-source="tenhou"><th scope="row">천봉 링크</th><td></td><td></td></tr>
@@ -259,7 +255,6 @@
     <footer>
       <p>PAIPU SELECT · 비공식 팬 제작 도구 <span id="buildVersion"></span></p>
       <p>작혼, 천봉, NAGA와 제휴하지 않았습니다. JSON 파일은 브라우저에서만 처리됩니다. 작혼 링크 조회에는 변환 서버를 이용합니다.</p>
-      <p class="footer-credit" hidden><span>작혼 패보 변환은 리코셰(Ricochet)를 사용하고 있습니다.</span> <a class="source-link" href="https://ricochet.cn/" target="_blank" rel="noopener noreferrer">ricochet.cn ↗</a></p>
       <img class="contact-badge" src="./assets/discord-contact.webp?v=3" width="960" height="240" lang="en" alt="Contact on Discord at tamamo_0523" decoding="async">
     </footer>
   </main>

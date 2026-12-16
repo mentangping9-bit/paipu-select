@@ -112,7 +112,7 @@ function renderUsageSummary(days){
   ?t('{day}부터 {n}일 합산',{day:usageSnapshot.first_day,n:number(total.days||history.length)})
   :t('기록 없음');
  $('usageAllSuccesses').textContent=number(total.successes);
- $('usageAllReplaysDetail').textContent=t('입력 {a} · 작혼(리코셰) {r}',{a:number(total.attempts),r:number(total.sources?.majsoul?.successes||0)});
+ $('usageAllReplaysDetail').textContent=t('입력 {a} · 작혼 {r}',{a:number(total.attempts),r:number(total.sources?.majsoul?.successes||0)});
 }
 function renderUsageDay(day,isAggregate=false){
  $('operatorUsageVisitorsLabel').textContent=t(isAggregate?'일별 순 방문 합산':'순 방문 브라우저');
