@@ -1,6 +1,7 @@
 """Build local OFL font subsets for UI copy. Usage: python scripts/build-ui-fonts.py SOURCE_DIR
 
 SOURCE_DIR contains NanumSquareRoundR.ttf, ZenMaruGothic-Medium.ttf and nunito.ttf.
+Include NanumSquareRoundEB.woff to rebuild the public replay form's display font.
 Requires fonttools[woff] (development only). See DESIGN_ASSETS.md for upstreams.
 """
 from pathlib import Path
@@ -21,6 +22,8 @@ fonts = [
     ('ZenMaruGothic-Medium.ttf', 'rounded-ja.woff2', 'Paipu Rounded Japanese', None),
     ('nunito.ttf', 'rounded-en.woff2', 'Paipu Rounded Latin', 600),
 ]
+if (source / 'NanumSquareRoundEB.woff').is_file():
+    fonts.append(('NanumSquareRoundEB.woff', 'paipu-display-ko.woff2', 'Paipu Display Korean', None))
 for filename, output, family, weight in fonts:
     font = TTFont(source / filename)
     if weight:

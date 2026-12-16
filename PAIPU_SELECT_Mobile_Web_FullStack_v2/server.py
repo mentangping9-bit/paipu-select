@@ -72,7 +72,7 @@ private_access = PrivateAccess(os.getenv('PAIPU_PRIVATE_ACCESS_SECRET', ''))
 STATIC_PATHS = {'/mortal-classic.js', '/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
 STATIC_PATHS.update({'/epsilon-jsonl.js', '/epsilon-convlog.js',
                      '/epsilon-convlog_bg.wasm', '/assets/convlog-LICENSE.txt', '/assets/discord-contact.webp',
-                     '/usage.js'})
+                     '/assets/mascot-letter.webp', '/assets/paipu-display-ko.woff2', '/usage.js'})
 VISITOR_COOKIE = 'ps_visitor'
 VISITOR_SIGNING_KEY = secrets.token_bytes(32)
 REPLAY_PROVIDER = provider_name(os.getenv('PAIPU_REPLAY_PROVIDER', 'direct'))

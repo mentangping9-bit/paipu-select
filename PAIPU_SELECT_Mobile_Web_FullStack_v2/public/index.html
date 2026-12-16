@@ -49,6 +49,17 @@
     </aside>
     <section class="panel" id="inputPanel">
       <div class="panel-head"><div><h1 id="inputHeading">작혼 패보 불러오기</h1><span class="flower" aria-hidden="true">✿</span></div></div>
+      <aside id="miaiGuide" class="miai-guide" aria-label="작혼 패보 불러오기 안내" hidden>
+        <p class="letter-intro">작혼 링크만으로는 패보가 잘 안 열릴 때가 많아요.</p>
+        <img class="letter-mascot" src="./assets/mascot-letter.webp" alt="" width="512" height="512" decoding="async">
+        <p class="letter-tip"><strong>Miai나 고쿠잔</strong>에서 먼저 분석한 뒤
+          <span class="letter-request"><mark>결과 링크</mark>를 넣어주시면 도움이 됩니다<span class="letter-note" aria-hidden="true">♪</span></span>
+        </p>
+        <div class="miai-guide-links">
+          <a class="btn" href="https://riichi.miai.moe/" target="_blank" rel="noopener noreferrer">Miai 바로가기</a>
+          <a class="btn" href="https://gokujan.com/" target="_blank" rel="noopener noreferrer">고쿠잔 바로가기</a>
+        </div>
+      </aside>
       <dl class="replay-formats" aria-label="변환 형식">
         <div><dt>NAGA</dt><dd>선택한 국의 제출용 URL</dd></div>
         <div><dt>Epsilon-Prism</dt><dd>전체 대국 JSONL 저장</dd></div>
@@ -62,13 +73,19 @@
         </ol>
         <p class="guide-note">최종 분석 신청과 NP 소모량 확인은 NAGA에서 직접 진행합니다.</p>
       </div>
-      <div class="tabbar" role="tablist" aria-label="패보 입력 방법"><button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">작혼 링크</button><button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button><button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">패보 파일</button></div>
+      <div class="tabbar" role="tablist" aria-label="패보 입력 방법">
+        <button id="urlTab" class="tab active" role="tab" aria-selected="true" aria-controls="urlMode" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 15l6-6M10 7l2.5-2.5a5 5 0 0 1 7 7L17 14M7 10l-2.5 2.5a5 5 0 0 0 7 7L14 17"/></svg>
+          <span id="urlTabLabel">작혼 링크</span>
+        </button>
+        <button id="mortalTab" class="tab" role="tab" aria-selected="false" aria-controls="mortalMode" type="button">모탈 결과</button>
+        <button id="fileTab" class="tab" role="tab" aria-selected="false" aria-controls="fileMode" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h5l3 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/></svg>
+          패보 파일
+        </button>
+      </div>
       <p id="serverStatus" class="hint" role="status" aria-live="polite" hidden></p>
       <div id="urlMode" class="input-content"><label id="replayInputLabel" for="paipuInput" class="field-label">작혼 공유 URL</label><div class="url-entry"><textarea id="paipuInput" rows="2" spellcheck="false" autocapitalize="off" placeholder="작혼 패보:https://mahjongsoul.game.yo-star.com/?paipu=..." autocomplete="off"></textarea><button type="button" id="convertUrlBtn" class="btn primary">불러오기</button></div><p id="replayInputHint" class="hint">한국어·日本語·English로 복사한 작혼 패보 공유 문구 전체를 그대로 붙여넣어도 됩니다.</p>
-      <div id="miaiGuide" class="miai-guide" hidden>
-        <a class="btn outline" href="https://riichi.miai.moe/" target="_blank" rel="noopener noreferrer">Miai 바로가기 ↗</a>
-        <p class="hint">Miai에서 작혼 공유 링크를 분석한 뒤, 결과 페이지 주소를 복사해 여기에 붙여넣으세요.</p>
-      </div>
       <p id="replaySourceNotice" class="hint replay-source-notice" hidden><span>작혼 패보 변환은 리코셰(Ricochet)를 사용하고 있습니다.</span> <a class="source-link" href="https://ricochet.cn/" target="_blank" rel="noopener noreferrer">Ricochet 바로가기 ↗</a></p>
       <div class="notice" id="sharedReady" hidden><strong>공용 패보 조회 계정 연결됨</strong><p>로그인 없이 작혼 공유 링크를 넣어 주세요.</p></div>
       <div class="notice" id="sharedSetup" hidden><strong>공용 조회 계정 설정</strong><p id="sharedSetupDetail"></p></div>
