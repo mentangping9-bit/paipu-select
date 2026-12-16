@@ -23,6 +23,25 @@ from operator_config import AccountChanged, MaintenanceMode, PRIMARY_FIELDS, mai
 _UNSET = object()
 MAX_ACCOUNTS = 20
 
+def _restrict_windows_file(path):
+    """Protected DACL granting file access only to the owner (OWNER RIGHTS)."""
+    import ctypes
+    from ctypes import wintypes
+    api = ctypes.WinDLL('advapi32', use_last_error=True)
+    descriptor = ctypes.c_void_p()
+    convert = api.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    if not convert('D:P(A;;FA;;;OW)', 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        set_security = api.SetFileSecurityW
+        set_security.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p]
+        if not set_security(str(path), 0x80000004, descriptor):  # protected DACL
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        ctypes.windll.kernel32.LocalFree(descriptor)
+
+
 class SessionVault:
     storage = 'encrypted_file'
     def __init__(self, path: str, key: str, public_dir: Path):
@@ -50,10 +69,18 @@ class SessionVault:
         raw = self.cipher.encrypt(json.dumps(value, ensure_ascii=False).encode())
         if len(raw) > MAX_CIPHERTEXT_BYTES:
             raise VaultUnavailable('인증 정보가 저장소 크기 한도를 초과했습니다.')
+        try:
+            self._write_atomic(raw)
+        except OSError:
+            raise VaultUnavailable('Unable to commit encrypted account storage.') from None
+
+    def _write_atomic(self, raw):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(prefix='.session-', dir=self.path.parent)
         try:
             with os.fdopen(descriptor, 'wb') as output:
+                if os.name == 'nt':
+                    _restrict_windows_file(temporary)
                 output.write(raw)
                 output.flush()
                 os.fsync(output.fileno())

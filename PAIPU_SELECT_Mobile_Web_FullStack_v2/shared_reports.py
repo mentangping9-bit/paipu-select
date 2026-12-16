@@ -10,6 +10,7 @@ import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import aiohttp
+from app_identity import USER_AGENT
 
 from miai_replay import from_miai_review
 from mortal_report import MAX_REPLAY_BYTES, MortalImportError, extract_replay, retry_after
@@ -28,7 +29,7 @@ CACHE_LIMIT = 64
 # Limit new Ricochet lookups across all visitors to the public site.
 RICOCHET_INTERVAL = 20
 RICOCHET_CACHE_TTL = 30 * 60
-USER_AGENT = 'PAIPU SELECT (+https://paipu-select.onrender.com/)'
+
 
 
 class ReportImportError(ValueError):

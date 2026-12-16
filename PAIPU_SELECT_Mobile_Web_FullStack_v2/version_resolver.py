@@ -16,6 +16,7 @@ import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import aiohttp
+from app_identity import USER_AGENT
 
 MANIFEST = json.loads(Path(__file__).with_name('client_versions.json').read_text())['regions']
 CLIENTS = {'kr':'https://mahjongsoul.game.yo-star.com/kr/index.html',
@@ -142,7 +143,7 @@ async def resolve(region):
         cached=CACHE.get(region)
         if cached and time.monotonic()-cached['checked_at']<TTL:return cached.copy()
     baseline=MANIFEST[region]
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25),trust_env=True) as http:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25),trust_env=False, headers={"User-Agent": USER_AGENT}) as http:
         html=(await read(http,CLIENTS[region],1024*1024)).decode('utf-8-sig')
         match=re.search(r'productVersion\s*:\s*"([0-9.]+)"',html)
         if not match or not VERSION.fullmatch(match[1]):raise VersionError('Client product version missing')

@@ -1,4 +1,6 @@
 """Shared account behavior; providers are stubbed, never a live-login claim."""
+import os
+import subprocess
 import http.cookiejar
 from http.server import ThreadingHTTPServer
 import json
@@ -42,7 +44,12 @@ def test_encrypted_restart_and_email_binding(tmp_path):
     assert manager.ready_session() is not original
     data = manager.vault.path.read_bytes()
     assert b'private-token' not in data and b'service@example.com' not in data
-    assert manager.vault.path.stat().st_mode & 0o777 == 0o600
+    if os.name == 'nt':
+        acl = subprocess.check_output(['powershell.exe', '-NoProfile', '-Command',
+            '(Get-Acl -LiteralPath $env:TEST_VAULT).Sddl'], env={**os.environ, 'TEST_VAULT': str(manager.vault.path)})
+        assert acl.strip().endswith(b'D:P(A;;FA;;;OW)')
+    else:
+        assert manager.vault.path.stat().st_mode & 0o777 == 0o600
     rebooted = make_manager(tmp_path, key)
     assert rebooted.ready_session().token == 'private-token'
     assert rebooted.ready_session().fresh_token_at == 0
@@ -92,6 +99,7 @@ def test_anonymous_retrieval_and_operator_logout_are_independent(tmp_path):
                                                   headers=headers))
     def converted():
         response=post(visitor,'/api/convert',{'url':URL})
+        assert response.headers['X-Paipu-Source'] == 'direct'
         data=json.load(response)
         deadline=time.monotonic()+3
         while 'job' in data and time.monotonic()<deadline:
@@ -126,10 +134,30 @@ def test_anonymous_retrieval_and_operator_logout_are_independent(tmp_path):
             # Simulate a new process loading only the encrypted file.
             restored = ServiceAccount('service@example.com','kr',server.Session,manager.vault)
             # A process restart also loses the nonpersistent replay cache.
-            with patch.object(server,'service_account',restored), patch.object(server,'service_pool',AccountPool([restored])), patch.object(server,'replay_queue',ReplayQueue(ReplayAdmission(),server.public_fetch_error,spacing=0)):
+            # A public shared-report homepage can also queue a direct request.
+            with patch.object(server,'PRIVATE_ACCESS',True), patch.object(server,'report_importer',None), patch.object(server,'service_account',restored), patch.object(server,'service_pool',AccountPool([restored])), patch.object(server,'replay_queue',ReplayQueue(ReplayAdmission(),server.public_fetch_error,spacing=0)):
                 assert len(converted()['log']) == 10
             assert manager.vault.load()['token'] == 'rotated-token'
     finally:
         api.shutdown()
         worker.join()
         api.server_close()
+
+
+
+def test_rotation_write_failure_blocks_game_and_keeps_previous_ciphertext(tmp_path):
+    from postgres_vault import VaultUnavailable
+    owner = make_manager(tmp_path)
+    owner.enroll(session())
+    previous = owner.vault.path.read_bytes()
+    sdk = AsyncMock()
+    sdk.refresh.return_value = YostarSession('sample', 'rotated', 'device')
+    with patch.object(regional_auth, 'regional_client', return_value=sdk), \
+            patch.object(majsoul_client, 'fetch_record', new_callable=AsyncMock) as fetch, \
+            patch('service_account.os.replace', side_effect=OSError()):
+        with pytest.raises(VaultUnavailable):
+            server.fetch_from_mahjongsoul(URL, owner.session, owner)
+        fetch.assert_not_awaited()
+    assert owner.storage_error and not owner.session.fresh_token_at
+    assert owner.vault.path.read_bytes() == previous
+    assert not list(owner.vault.path.parent.glob('.session-*'))

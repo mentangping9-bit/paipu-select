@@ -68,6 +68,7 @@ async def test_sdk_http_signature_and_token_exchange(region,pid,language):
     from paipu_vendor.mahjong_url_parser.sources.yostar import SIGNING_SALT
     seen=[]
     async def endpoint(request):
+        assert request.headers['User-Agent'] == 'PAIPU-SELECT/3.16.8'
         body=await request.text()
         auth=json.loads(request.headers['Authorization'])
         compact=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':'))
@@ -125,6 +126,7 @@ async def test_sdk_refresh_reads_full_stream_and_distinguishes_http_denial():
             await client.refresh('example-uid', 'example-token')
         status, data = public_fetch_error(exc.value)
         assert status == 502 and data['stage'] == 'sdk_refresh'
+        assert data['response_format'] == 'html'
         assert data['reason'] == 'http_status' and data['upstream_status'] == 403
         assert 'private' not in str(data) and 'example' not in str(data)
     finally:

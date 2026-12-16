@@ -15,6 +15,7 @@ import time
 import zlib
 
 import aiohttp
+from app_identity import USER_AGENT
 
 API_PATH = '/api/mortal/import'
 HOST = 'mjai.ekyu.moe'
@@ -153,7 +154,7 @@ async def download_report(filename):
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=14, connect=6),
                 cookie_jar=aiohttp.DummyCookieJar(), trust_env=False, auto_decompress=False) as session:
             async with session.get(f'https://{HOST}/report/{filename}', allow_redirects=False, headers={
-                    'User-Agent': 'PAIPU-SELECT/3.15 (+https://github.com/mentangping9-bit/paipu-select)',
+                    'User-Agent': USER_AGENT,
                     'Accept': 'application/json, text/html, text/plain;q=0.9, application/octet-stream;q=0.8',
                     'Accept-Encoding': 'gzip',
             }) as response:

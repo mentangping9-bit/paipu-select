@@ -6,12 +6,12 @@ REVISION = 'jp-oauth-20261020-jp-gateway'
 
 
 async def probe_login(session, region):
-    from majsoul_client import Profile, bootstrap, connect, login, MSRPCChannel, Lobby
+    from majsoul_client import Profile, bootstrap, connect, login, RequestChannel, Lobby
     from version_resolver import resolve
     resolved = await resolve(region)
     profile = Profile(region, resolved['product'], resolved['resource'])
     endpoint, route = (await bootstrap(profile))[0]
-    channel = MSRPCChannel(endpoint)
+    channel = RequestChannel(endpoint)
     try:
         await connect(channel, profile, route)
         await login(Lobby(channel), session, profile)

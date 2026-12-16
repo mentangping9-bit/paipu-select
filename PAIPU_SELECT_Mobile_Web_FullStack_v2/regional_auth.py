@@ -1,18 +1,19 @@
 """Per-region Yostar SDK credentials and 2026 Unity connection handshake.
 
-This module reuses upstream's authenticated HTTPS request implementation.
-It never logs or returns Yostar credentials. Network login requires live validation.
+The SDK adapter keeps session data server-side and never logs provider bodies.
 """
 from __future__ import annotations
+import asyncio
 import hashlib
 import json
 import re
 
 import aiohttp
+from app_identity import USER_AGENT
 from paipu_vendor.mahjong_url_parser.models import RemoteReplayError
 
 MAX_RESPONSE_BYTES = 262144
-SDK_STAGES = {'yostar/send-code':'send_code', 'yostar/get-auth':'exchange_code',
+SDK_STAGES = {'common/config':'sdk_config', 'yostar/send-code':'send_code', 'yostar/get-auth':'exchange_code',
               'user/login':'sdk_login', 'user/quick-login':'sdk_refresh'}
 
 
@@ -25,7 +26,11 @@ class YostarResponseError(RemoteReplayError):
 
 async def read_sdk_json(response, stage):
     if response.status != 200:
-        raise YostarResponseError(stage, 'http_status', http_status=response.status)
+        error = YostarResponseError(stage, 'http_status', http_status=response.status)
+        mime = response.content_type.lower()
+        error.response_format = ('html' if mime == 'text/html' else
+                                 'json' if mime == 'application/json' or mime.endswith('+json') else 'other')
+        raise error
     # read(n) may return just the first network chunk. Read until EOF with
     # an explicit bound so a split JSON document is not mistaken for a failure.
     raw = bytearray()
@@ -63,6 +68,36 @@ REGIONS = {
 }
 
 
+SDK_BACKUPS = {
+    "https://jp-sdk-api.yostarplat.com": "https://jp-sdk-api-bk.yostarplat.com",
+    "https://en-sdk-api.yostarplat.com": "https://en-sdk-api-bk.yostarplat.com",
+}
+
+
+async def sdk_request(http, base, endpoint, data, headers, stage):
+    """At most one backup. Never replay a possibly delivered OTP or token rotation."""
+    backup = SDK_BACKUPS.get(base)
+    for host in ([base, backup] if backup else [base]):
+        try:
+            async with http.post(f'{host}/{endpoint}', data=data, headers=headers,
+                                 allow_redirects=False) as response:
+                return await read_sdk_json(response, stage)
+        except aiohttp.ClientSSLError:
+            raise
+        except (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError):
+            # Connect failed before sending the request.
+            if host != base or not backup:
+                raise
+        except (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError, TimeoutError):
+            if host != base or not backup or endpoint != 'common/config':
+                raise
+        except YostarResponseError as exc:
+            # A gateway failure can hide a committed mutation.
+            if (host != base or not backup or endpoint != 'common/config'
+                    or not 500 <= (exc.http_status or 0) < 600):
+                raise
+
+
 def regional_client(region: str, device_id: str = ""):
     if region not in REGIONS:
         raise ValueError("지원하지 않는 Yostar 인증 지역입니다.")
@@ -94,10 +129,12 @@ def regional_client(region: str, device_id: str = ""):
                        'Content-Type': 'application/json', 'Accept': 'application/json'}
             stage = SDK_STAGES.get(endpoint, 'sdk')
             try:
-                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True) as http:
-                    async with http.post(f'{self.base_url}/{endpoint}', data=encoded.encode(), headers=headers,
-                                         allow_redirects=False) as response:
-                        payload, code = await read_sdk_json(response, stage)
+                async with asyncio.timeout(30), aiohttp.ClientSession(
+                        timeout=aiohttp.ClientTimeout(total=30, sock_connect=8),
+                        cookie_jar=aiohttp.DummyCookieJar(), trust_env=False,
+                        headers={"User-Agent": USER_AGENT}) as http:
+                    payload, code = await sdk_request(http, self.base_url, endpoint,
+                                                      encoded.encode(), headers, stage)
             except TimeoutError:
                 raise YostarResponseError(stage, 'timeout') from None
             except aiohttp.ClientError:
@@ -109,6 +146,9 @@ def regional_client(region: str, device_id: str = ""):
                 raise error
             return payload
 
+        async def public_config(self):
+            return await self._post('common/config', {'StoreName': 'web', 'PID': pid})
+
         async def send_email_code(self, email):
             await self._post("yostar/send-code", {"Account": email.strip()})
 
@@ -117,8 +157,13 @@ def regional_client(region: str, device_id: str = ""):
                 "Account": email.strip(), "Code": code.strip()
             })
             otp_token = session_field(auth.get('Data'), 'Token', 'exchange_code')
+            uid = auth['Data'].get('UID')
+            if uid is None or uid == '' or (type(uid) is int and uid == 0):
+                open_id = email.strip()
+            else:
+                open_id = session_field({'ID': uid}, 'ID', 'exchange_code')
             login = await self._post("user/login", {
-                "Type": "yostar", "OpenID": email.strip(),
+                "Type": "yostar", "OpenID": open_id,
                 "Token": otp_token, "Secret": "", "CheckAccountPlus": 0,
             })
             data = login.get('Data')

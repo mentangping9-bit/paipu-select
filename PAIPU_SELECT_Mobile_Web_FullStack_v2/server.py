@@ -24,6 +24,8 @@ import sys
 import threading
 import time
 import sdk_diagnostics
+from app_identity import VERSION
+from replay_provider import direct_replay, provider_name
 from contextlib import nullcontext
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from service_account import ServiceAccount, SessionVault, SlotVault, AccountPool, AccountsCooling, MAX_ACCOUNTS
@@ -73,6 +75,7 @@ STATIC_PATHS.update({'/epsilon-jsonl.js', '/epsilon-convlog.js',
                      '/usage.js'})
 VISITOR_COOKIE = 'ps_visitor'
 VISITOR_SIGNING_KEY = secrets.token_bytes(32)
+REPLAY_PROVIDER = provider_name(os.getenv('PAIPU_REPLAY_PROVIDER', 'direct'))
 REPLAY_QUEUE_ENABLED = os.getenv('PAIPU_REPLAY_QUEUE_ENABLED', 'true').strip().lower() not in ('0', 'false', 'off')
 replay_admission = ReplayAdmission(queue_timeout=20 if REPLAY_QUEUE_ENABLED else 0,
                                    global_per_minute=PER_MINUTE,min_interval=MIN_INTERVAL)
@@ -301,8 +304,16 @@ def fetch_from_mahjongsoul(text: str, session: Session, account=None) -> dict:
             session.uid, session.token, session.device_id = sdk.uid, sdk.token, sdk.device_id
             if not fresh:
                 session.fresh_token_at = time.monotonic()
-        if account.owns(session):
-            account.save(session)
+                session.game_verified = False
+        if not fresh and account.owns(session):
+            try:
+                account.save(session)
+            except (VaultUnavailable, VaultCorrupt, VaultBusy, AccountChanged):
+                # Never proceed with an uncommitted rotation or treat it as fresh.
+                session.fresh_token_at = 0
+                session.game_verified = False
+                account.storage_error = True
+                raise
         payload = await fetch_record(reference.replay_id, sdk, session.region, connections=game_connections)
         with lock:
             session.game_verified = True
@@ -699,6 +710,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _serve_page(self, page, *, scope='', send_body=True):
         html = (PUBLIC / page).read_text(encoding='utf-8')
+        html = html.replace('<html lang="ko"', f'<html lang="ko" data-provider="{REPLAY_PROVIDER}"', 1)
         if PRIVATE_ACCESS:
             html = html.replace('<html lang="ko"', f'<html lang="ko" data-private-access="true" data-replay-scope="{scope}"', 1)
         if mortal_importer.available():
@@ -744,7 +756,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json_reply(503, {'code': 'SERVICE_STATUS_UNAVAILABLE'})
             return self.json_reply(200, data)
         if urlsplit(self.path).path == '/api/convert/status':
-            if not self._has_access():
+            if REPLAY_PROVIDER != 'direct' and not self._has_access():
                 return self.json_reply(401, ACCESS_REQUIRED)
             if maintenance_enabled():
                 return self.json_reply(503, MAINTENANCE_ERROR)
@@ -752,7 +764,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not re.fullmatch(r'[A-Za-z0-9_-]{32}', ticket):
                 return self.json_reply(404, {'code':'REPLAY_QUEUE_EXPIRED', 'error':'없는 대기 요청입니다.'})
             status, data = replay_queue.status(ticket, self._visitor())
-            headers = {'Retry-After':data['retry_after']} if 'retry_after' in data else {}
+            headers = {'X-Paipu-Source': 'direct'}
+            if 'retry_after' in data:
+                headers['Retry-After'] = data['retry_after']
             slot = replay_queue.ticket_metadata(ticket, self._visitor()).get('account_slot')
             if slot:
                 headers['X-Paipu-Account-Slot'] = slot
@@ -761,7 +775,7 @@ class Handler(SimpleHTTPRequestHandler):
             from version_resolver import status as version_status
             self.json_reply(200, {'status': 'ok', 'kr_fetch_available': package_ready(),
                                   'url_fetch_available': package_ready(),
-                                  'version': '3.16.8',
+                                  'version': VERSION, 'replay_provider': REPLAY_PROVIDER,
                                   'private_access': PRIVATE_ACCESS,
                                   'mortal_link_import_available': mortal_importer.available(),
                                   # Render probes this route even without a visitor.
@@ -827,7 +841,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_reply(404, {'error': '없는 API입니다.'})
         if action == MORTAL_IMPORT_PATH and not self._has_access():
             return self.json_reply(401, ACCESS_REQUIRED)
-        if action == '/api/convert' and not PRIVATE_ACCESS and maintenance_enabled():
+        if action == '/api/convert' and REPLAY_PROVIDER == 'direct' and maintenance_enabled():
             return self.json_reply(503, MAINTENANCE_ERROR)
         operator_action = action.startswith('/api/operator/')
         managed = service_pool.registry is not None
@@ -868,7 +882,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._log_in(body)
             if action == REPORT_IMPORT_PATH:
                 return self.json_reply(200, {'record': report_importer.load(body.get('url'))})
-            if PRIVATE_ACCESS and action == '/api/convert':
+            if REPLAY_PROVIDER == 'ricochet' and action == '/api/convert':
                 url = extract_share_url(body.get('url'))
                 return self.json_reply(200, report_importer.load_majsoul(url),
                                        headers={'X-Paipu-Source': 'ricochet'})
@@ -978,33 +992,11 @@ class Handler(SimpleHTTPRequestHandler):
 
             sid, s = self._get_session()
             if action == '/api/convert':
-                # Resolve and validate before touching the shared upstream account.
-                url = extract_share_url(str(body.get('url', '')))
-                _, host = parse_url(url)
-                if host in ('game.maj-soul.com', 'game.maj-soul.net'):
-                    raise ValueError('중국 서버 링크는 별도의 중국 서버 계정 인증이 필요합니다.')
-                if not managed:
-                    s = next((a.ready_session() for a in service_pool.accounts if a.status()['shared_ready']), None) or s
-                    s = s or service_account.ready_session()
-                    if not s or not s.uid or not s.token:
-                        message = ('공용 조회 계정의 최초 인증이 필요합니다. 운영자 설정 화면에서 인증해 주세요.'
-                                   if service_account.configured else '먼저 Yostar 이메일 인증을 완료해 주세요.')
-                        return self.json_reply(401, {'error': message, 'needs_auth': True})
-                if managed or service_pool.owner(s):
-                    from paipu_vendor.mahjong_url_parser.urls import parse_replay_url
-                    key = ('international', parse_replay_url(url).replay_id)
-                    if REPLAY_QUEUE_ENABLED:
-                        status, result, cache = replay_queue.submit(key, self._visitor(),
-                                                            service_pool.queued_fetch(url, fetch_from_mahjongsoul))
-                    else:
-                        # No tickets, background retries or waiting for a free
-                        # worker. Retain serialization, cache and 3/min cap.
-                        result, cache = replay_admission.run(key, self._visitor(),
-                            lambda:service_pool.fetch(url, fetch_from_mahjongsoul))
-                        status = 200
-                    return self.json_reply(status, result, headers={'X-Paipu-Cache':cache})
-                result = fetch_from_mahjongsoul(url, s)
-                return self.json_reply(200, result)
+                status, result, headers = direct_replay(
+                    extract_share_url(body.get('url')), s, self._visitor, pool=service_pool,
+                    service_account=service_account, queue=replay_queue if REPLAY_QUEUE_ENABLED else None,
+                    admission=replay_admission, fetch=fetch_from_mahjongsoul)
+                return self.json_reply(status, result, headers={'X-Paipu-Source': 'direct', **headers})
             if not s:
                 return self.json_reply(401, {'error': 'Yostar 이메일 인증을 진행해 주세요.'})
             if action == '/api/auth/verify':

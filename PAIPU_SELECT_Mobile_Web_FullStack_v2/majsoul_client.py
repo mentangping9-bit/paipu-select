@@ -18,6 +18,7 @@ import hashlib
 import threading
 
 import aiohttp
+from app_identity import USER_AGENT
 import websockets
 from ms import protocol_pb2 as pb
 from ms.base import MSRPCChannel
@@ -40,8 +41,10 @@ class RequestChannel(MSRPCChannel):
     async def connect(self, ms_host):
         # Idle sockets close on a finite timer. Do not send periodic pings or
         # game heartbeats to keep free infrastructure or sessions alive.
-        self._ws = await websockets.connect(self._endpoint, origin=ms_host,
-            ping_interval=None, open_timeout=20, max_size=MAX_RECORD+65536)
+        # websockets 15 enables system proxy discovery by default.
+        options = {'proxy': None} if int(websockets.__version__.split('.')[0]) >= 15 else {}
+        self._ws = await websockets.connect(self._endpoint, origin=ms_host, user_agent_header=USER_AGENT,
+            ping_interval=None, open_timeout=20, max_size=MAX_RECORD+65536, **options)
         self._msg_dispatcher = asyncio.create_task(self.dispatch_msg())
 
 
@@ -91,12 +94,20 @@ def select_gateway_routes(routes, authority):
 
 async def bootstrap(profile: Profile):
     authority = HOSTS[profile.region]
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20), trust_env=True) as http:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20), trust_env=False, headers={"User-Agent": USER_AGENT}) as http:
         async with http.get(f"https://{authority}/api/clientgate/routes", params={
             "platform": "Web", "version": profile.product, "lang": profile.region,
-        }) as response:
+        }, allow_redirects=False) as response:
+            if response.status in (403, 429):
+                raise GameError('routes', response.status)
             response.raise_for_status()
-            raw = await response.content.read(65537)
+            if response.status != 200:
+                raise GameError('routes')
+            raw = bytearray()
+            async for chunk in response.content.iter_chunked(16384):
+                raw.extend(chunk)
+                if len(raw) > 65536:
+                    break
             if len(raw) > 65536:
                 raise GameError("routes")
             payload = json.loads(raw)
@@ -189,7 +200,7 @@ def safe_record_url(url):
 
 
 async def download_record(url):
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45), trust_env=True) as http:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45), trust_env=False, headers={"User-Agent": USER_AGENT}) as http:
         async with http.get(safe_record_url(url), allow_redirects=False) as response:
             if response.status != 200:
                 raise GameError("record_download", response.status)
@@ -264,6 +275,7 @@ class GameConnections:
     def _alive(self, entry):
         dispatcher = getattr(entry['channel'], '_msg_dispatcher', None)
         return (not entry.get('invalid') and entry['channel']._ws is not None
+                and getattr(entry['channel']._ws, 'close_code', None) is None
                 and (dispatcher is None or not dispatcher.done())
                 and self.clock()-entry['created'] < self.max_age)
 
@@ -339,7 +351,7 @@ async def fetch_record(replay_id, session, region, *, connections=None):
         return await connections.fetch(replay_id, session, profile)
     routes = await bootstrap(profile)
     for index, (endpoint, route_id) in enumerate(routes):
-        channel = MSRPCChannel(endpoint)
+        channel = RequestChannel(endpoint)
         try:
             await connect(channel, profile, route_id)
             lobby = Lobby(channel)

@@ -296,6 +296,7 @@ def test_majsoul_and_shared_reports_are_public_without_operator_access(endpoint,
     outcome = {'log': ['replay from the shared conversion service']}
     fetches = []
     monkeypatch.setattr(server, 'PRIVATE_ACCESS', True)
+    monkeypatch.setattr(server, 'REPLAY_PROVIDER', 'ricochet')
     monkeypatch.setattr(server, 'private_access', access)
     monkeypatch.setattr(server, 'service_pool', SimpleNamespace(registry=True))
     monkeypatch.setattr(server, 'service_mode', object())
@@ -347,3 +348,24 @@ def test_majsoul_and_shared_reports_are_public_without_operator_access(endpoint,
     assert request(endpoint, '/api/convert', replay)[0] == 200
     assert request(endpoint, '/api/access/login', {'password':password})[0] == 503
     assert request(endpoint, '/majsoul', headers=guest)[0] == 303
+
+
+
+@pytest.mark.parametrize('private', [True, False])
+def test_direct_mode_never_delegates_or_requires_report_access(endpoint, monkeypatch, private):
+    monkeypatch.setattr(server, 'PRIVATE_ACCESS', private)
+    monkeypatch.setattr(server, 'REPLAY_PROVIDER', 'direct')
+    monkeypatch.setattr(server, 'service_pool', SimpleNamespace(registry=True))
+    monkeypatch.setattr(server, 'REPLAY_QUEUE_ENABLED', False)
+    monkeypatch.setattr(server, 'report_importer', None)
+    with patch.object(server, 'direct_replay', return_value=(200, {'log':[1]}, {})) as direct:
+        status, headers, _ = request(endpoint, '/api/convert', {'url':URL})
+        assert status == 200 and headers['X-Paipu-Source'] == 'direct'
+        direct.side_effect = regional_auth.YostarResponseError('sdk_refresh','http_status',http_status=403)
+        status, _, data = request(endpoint, '/api/convert', {'url':URL})
+        assert status == 502 and json.loads(data)['upstream_status'] == 403
+        assert direct.call_count == 2
+        assert request(endpoint, '/api/convert/status?job=bad')[0] == 404
+        monkeypatch.setattr(server, 'MAINTENANCE', True)
+        assert request(endpoint, '/api/convert', {'url':URL})[0] == 503
+        assert direct.call_count == 2

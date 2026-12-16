@@ -34,6 +34,11 @@ let managedAccounts=false, accountSnapshot=null, authBusy=false, editing=false;
 let operatorReplay=null, operatorReplayId=0, operatorPreview=false;
 let operatorLimits=null, operatorLimitTimer=0, manualUntil=0, providerUntil=0;
 const pageParameters = new URL(location.href).searchParams;
+function showReplayProvider(provider){
+ const visible=provider==='ricochet';
+ $('replaySourceNotice').hidden=!visible;
+ document.querySelector('.footer-credit').hidden=!visible;
+}
 const privateAccess = document.documentElement.dataset.privateAccess === 'true';
 const scope = document.documentElement.dataset.replayScope;
 const sharedMode = scope === 'public';
@@ -302,7 +307,8 @@ async function loadFromUrl(){
  busy=true;updateConvertButton();
  try{
   const health=await backend.ready();
-  const timeout=sharedMode?35000:health.replay_queue_enabled===false?110000:30000;
+  showReplayProvider(health.replay_provider);
+  const timeout=health.replay_provider==='ricochet'?35000:health.replay_queue_enabled===false?110000:30000;
   const response=await fetch('/api/convert',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value}),signal:AbortSignal.timeout(timeout)});
   let data=await replayResponse(response);
   const deadline=Date.now()+35*60*1000;
@@ -405,7 +411,7 @@ function renderSharedReplayEntry(){
 if (sharedMode){
  $('mortalTab').hidden=true;
  $('miaiGuide').hidden=false;
- $('replaySourceNotice').hidden=false;
+ showReplayProvider(document.documentElement.dataset.provider);
  showMaintenance(false);
  renderSharedReplayEntry();
  switchTab('url');
@@ -779,6 +785,7 @@ $('logoutBtn').onclick=async()=>{
 async function detectKoreanProvider(){
   try{
     const data=await backend.ready();
+    showReplayProvider(data.replay_provider);
     document.documentElement.dataset.mortalRemote=data.mortal_link_import_available===true?'ready':'paused';
     $('buildVersion').textContent=` · ${data.version||''} · ${(data.build_commit||'local').slice(0,7)}`;
     if(mortalOnly||sharedMode)return;
