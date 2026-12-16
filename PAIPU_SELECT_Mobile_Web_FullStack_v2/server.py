@@ -872,7 +872,17 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.json_reply(503, {'error': '이용 통계 저장소가 설정되지 않았습니다.'})
                 try:
                     if operator_action:
-                        return self.json_reply(200, daily_usage.today())
+                        report = daily_usage.today()
+                        if isinstance(report, dict) and 'totals' in report and 'history' in report:
+                            import account_usage
+                            saved_usage, now_ts = (
+                                service_pool.read_usage_snapshot()
+                                if hasattr(service_pool, 'read_usage_snapshot')
+                                else (None, time.time())
+                            )
+                            if saved_usage is not None:
+                                report = account_usage.merge_with_site_usage(report, saved_usage, now_ts)
+                        return self.json_reply(200, report)
                     _throttle('usage:events', 360, 60)
                     daily_usage.record(body)
                 except (VaultBusy, VaultUnavailable) as error:
@@ -930,7 +940,13 @@ class Handler(SimpleHTTPRequestHandler):
                     slot = service_pool.edit_registry('delete', slot=body.get('slot'), revision=body.get('revision'))
                 return self.json_reply(200, {'ok': True, 'slot': slot})
             if action == '/api/auth/accounts':
+                from version_resolver import status as version_status
                 return self.json_reply(200, {**service_pool.operator_status(),
+                    'replay_provider': REPLAY_PROVIDER,
+                    'game_connection_reuse': game_connections.stats(),
+                    'resolved_versions': version_status(),
+                    'replay_cache_storage': 'encrypted_postgres' if replay_admission.durable else 'memory',
+                    'version': VERSION, 'build_commit': BUILD,
                     'limit_per_minute':PER_MINUTE, 'queue_enabled':REPLAY_QUEUE_ENABLED,
                     'protection':replay_admission.durable.policy() if replay_admission.durable else {
                         'paused':replay_admission.policy_state['circuit_until']>replay_admission.clock(),

@@ -448,6 +448,22 @@ class AccountPool:
                 'shared_accounts':[{'slot':slot, 'region':account.region, 'ready':s['shared_ready'],
                     'cooling':account.cooldown_until > self.clock()} for slot, account, s in active]}
 
+    def read_usage_snapshot(self):
+        """Non-mutating read of stored account usage for unified operator analytics."""
+        if self.vault is None:
+            with self.lock:
+                return self.memory_usage, self.clock()
+        if hasattr(self.vault, 'protection_snapshot'):
+            try:
+                return self.vault.protection_snapshot()
+            except (VaultUnavailable, VaultCorrupt, VaultBusy):
+                return None, self.clock()
+        try:
+            with self.lock, self.vault.locked():
+                return self.vault.load(), self.clock()
+        except (VaultUnavailable, VaultCorrupt, VaultBusy):
+            return None, self.clock()
+
     def operator_status(self):
         with self.lock, self.vault.locked() if self.vault else nullcontext():
             saved = (self.vault.load() or {'version':1}) if self.vault else self.memory_usage
