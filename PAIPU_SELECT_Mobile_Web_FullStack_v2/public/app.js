@@ -692,22 +692,13 @@ async function refreshAccounts(){
  finally{await usage;button.disabled=false;button.textContent=t('조회·새로고침');}
 }
 async function refreshUsage(key){
- const panel=$('operatorUsage');
  let data;
  try{data=await api('/api/operator/usage');}
  catch(error){
-  if(key!==$('operatorKeyInput').value)return;
-  globalThis.PaipuOperatorDashboard.renderUsage(null);
-  panel.hidden=error.httpStatus===403;
-  $('operatorUsageData').hidden=true;
-  $('operatorUsageError').hidden=false;
+  if(key===$('operatorKeyInput').value)globalThis.PaipuOperatorDashboard.renderUsage(null,error.httpStatus!==403);
   return;
  }
- if(key!==$('operatorKeyInput').value)return;
- globalThis.PaipuOperatorDashboard.renderUsage(data);
- $('operatorUsageError').hidden=true;
- $('operatorUsageData').hidden=false;
- panel.hidden=false;
+ if(key===$('operatorKeyInput').value)globalThis.PaipuOperatorDashboard.renderUsage(data);
 }
 $('accountStatusBtn').onclick=refreshAccounts;
 $('operatorKeyInput').addEventListener('keydown',event=>{if(event.key==='Enter'&&!$('accountStatusBtn').disabled)refreshAccounts();});
@@ -759,7 +750,7 @@ document.addEventListener('paipu-delete-account',event=>{
     !window.confirm(t('{email} 계정을 삭제할까요? 저장된 로그인이 삭제됩니다.',{email:a.email})))return;
  return editOperator('accounts/delete',{slot:a.slot,revision:a.revision},button,async()=>{
   if($('accountSlot').value===String(a.slot))hidePendingCode();
-  toast('계정을 삭제했습니다.');await readAccounts();$('accountFilter').focus();
+  toast('계정을 삭제했습니다.');await readAccounts();$('accountStateSummary').querySelector('[aria-pressed=true]')?.focus();
  });
 });
 $('verifyBtn').onclick=async()=>{

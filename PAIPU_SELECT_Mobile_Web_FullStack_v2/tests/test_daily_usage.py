@@ -68,94 +68,34 @@ def test_usage_history_limits_view_but_reports_older_first_day(monkeypatch):
     assert result['totals']['days'] == 0 and result['totals']['visitors'] == 0 and result['totals']['attempts'] == 0
 
 
-def test_merge_with_site_usage_integrates_legacy_direct_without_double_counting():
+def test_direct_chart_preserves_retained_days_and_does_not_guess_missing_history():
     import account_usage
 
-    oct25 = datetime(2026, 10, 25, 12, 0, tzinfo=account_usage.KST).timestamp()
-    dec17 = datetime(2026, 12, 17, 15, 0, tzinfo=account_usage.KST).timestamp()
-    # 500 historical direct lookups total; 50 of them occurred on 2026-12-17 (overlapping site_usage).
-    saved = {
-        'version': 1,
-        'usage': {
-            'version': 1,
-            'started_at': oct25,
-            'accounts': {
-                '1': {'total': [500, 460, 40], 'day': '2026-12-17', 'today': [50, 48, 2]},
-            },
-            'daily': {
-                'started_day': '2026-12-07',
-                'days': {
-                    '2026-12-07': [20, 18, 2],
-                    '2026-12-08': [15, 14, 1],
-                    '2026-12-17': [50, 48, 2],
-                },
-            },
-        },
-    }
-    site_usage = {
-        'day': '2026-12-17',
-        'visitors': 30,
-        'sources': {
-            'majsoul': {'attempts': 55, 'successes': 53},
-            'miai': {'attempts': 10, 'successes': 9},
-            'gokujan': {'attempts': 5, 'successes': 5},
-            'tenhou': {'attempts': 0, 'successes': 0},
-            'json': {'attempts': 0, 'successes': 0},
-            'mortal': {'attempts': 0, 'successes': 0},
-        },
-        'first_day': '2026-12-09',
-        'totals': {
-            'days': 9,
-            'visitors': 210,
-            'attempts': 120,
-            'successes': 100,
-            'sources': {
-                'majsoul': {'attempts': 70, 'successes': 60},
-                'miai': {'attempts': 30, 'successes': 25},
-                'gokujan': {'attempts': 20, 'successes': 15},
-                'tenhou': {'attempts': 0, 'successes': 0},
-                'json': {'attempts': 0, 'successes': 0},
-                'mortal': {'attempts': 0, 'successes': 0},
-            },
-        },
-        'history': [
-            {'day': '2026-12-09', 'visitors': 20, 'attempts': 10, 'successes': 8,
-             'sources': {'miai': {'attempts': 10, 'successes': 8}}},
-            {'day': '2026-12-17', 'visitors': 30, 'attempts': 70, 'successes': 67,
-             'sources': {'majsoul': {'attempts': 55, 'successes': 53}, 'miai': {'attempts': 10, 'successes': 9},
-                         'gokujan': {'attempts': 5, 'successes': 5}}},
-        ],
-    }
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=account_usage.KST).timestamp()
+    saved = {}
+    # Expired days belong only to the cumulative count.
+    for offset in (181, 179, 35, 0):
+        at = now - offset * 86400
+        account_usage.record(saved, 1, 'attempt', at)
+        account_usage.record(saved, 1, 'success', at + 1)
+    assert len(account_usage.daily_snapshot(saved, now)['days']) == 30
+    days = account_usage.daily_snapshot(saved, now, include_archive=True)['days']
+    assert len(days) == 180
+    assert days[0]['attempts'] == days[-1]['attempts'] == 1
+    assert sum(d['attempts'] for d in days) == 3
+    assert account_usage.summary(saved, now)['total']['attempts'] == 4
 
-    merged = account_usage.merge_with_site_usage(site_usage, saved, dec17)
-    # Disjoint legacy direct = 500 - 50 = 450 attempts, 460 - 48 = 412 successes (NO double count of Dec 17!).
-    assert merged['integration']['unified'] is True
-    assert merged['integration']['legacy_direct'] == {'attempts': 450, 'successes': 412, 'failures': 38}
-    assert merged['integration']['legacy_started_day'] == '2026-10-25'
-    assert merged['integration']['legacy_until_day'] == '2026-12-08'
-    assert merged['totals']['attempts'] == 120 + 450
-    assert merged['totals']['successes'] == 100 + 412
-    assert merged['totals']['sources']['majsoul'] == {'attempts': 70 + 450, 'successes': 60 + 412}
-    assert merged['totals']['sources']['miai'] == {'attempts': 30, 'successes': 25}
-    # Visitors stay strictly attributed to the site-analytics window.
-    assert merged['totals']['visitors'] == 210
-    assert merged['totals']['visitors_first_day'] == '2026-12-09'
-    assert merged['totals']['visitors_days'] == 9
-    assert merged['first_day'] == '2026-10-25'
-    # Legacy daily rows (Dec 7 & Dec 8) are prepended with visitors_known=False; Dec 17 has direct attached.
-    assert [row['day'] for row in merged['history']] == ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-17']
-    assert merged['history'][0]['legacy'] is True and merged['history'][0]['visitors_known'] is False
-    assert merged['history'][0]['attempts'] == 20 and merged['history'][0]['successes'] == 18
-    assert merged['history'][-1]['visitors_known'] is True
-    assert merged['history'][-1]['direct'] == {'attempts': 50, 'successes': 48, 'failures': 2}
+    # Vault snapshots from before archiving only have the last 30 days.
+    del saved['usage']['daily']['archive']
+    assert len(account_usage.daily_snapshot(saved, now, include_archive=True)['days']) == 30
 
 
-def test_account_usage_archive_retains_pruned_days_for_long_term_overlap_cancellation():
+def test_direct_chart_includes_archived_days_once():
     import account_usage
 
     start = datetime(2026, 12, 5, 12, 0, tzinfo=account_usage.KST).timestamp()
     saved = {}
-    # Record 5 lookups before Dec 9 (legacy) and 40 daily lookups after Dec 9 (spanning > 30 days).
+    # Five direct lookups, four days off, then one per day for 45 days.
     for i in range(5):
         account_usage.record(saved, 1, 'attempt', start + i * 3600)
         account_usage.record(saved, 1, 'success', start + i * 3600 + 10)
@@ -170,29 +110,15 @@ def test_account_usage_archive_retains_pruned_days_for_long_term_overlap_cancell
     assert '2026-12-10' in saved['usage']['daily']['archive']
 
     now_jan = post_start + 44 * 86400
-    site_usage = {
-        'day': account_usage.day_at(now_jan),
-        'visitors': 10,
-        'sources': {'majsoul': {'attempts': 1, 'successes': 1}},
-        'first_day': '2026-12-09',
-        'totals': {
-            'days': 46,
-            'visitors': 400,
-            'attempts': 45,
-            'successes': 45,
-            'sources': {'majsoul': {'attempts': 45, 'successes': 45}},
-        },
-        'history': [{'day': account_usage.day_at(now_jan), 'visitors': 10, 'attempts': 1, 'successes': 1,
-                     'sources': {'majsoul': {'attempts': 1, 'successes': 1}}}],
-    }
-    merged = account_usage.merge_with_site_usage(site_usage, saved, now_jan)
-    # Even 45 days later (after Dec 10 rolled out of 30d window), exact legacy baseline is STILL 5!
-    assert merged['integration']['legacy_direct'] == {'attempts': 5, 'successes': 5, 'failures': 0}
-    assert merged['totals']['attempts'] == 50
-    assert merged['totals']['successes'] == 50
+    days = account_usage.daily_snapshot(saved, now_jan, include_archive=True)['days']
+    assert len(days) == 50
+    assert days[0]['day'] == '2026-12-05' and days[0]['successes'] == 5
+    assert all(day['attempts'] == 0 for day in days[1:5])
+    assert sum(d['successes'] for d in days) == 50
+    assert account_usage.summary(saved, now_jan)['total']['attempts'] == 50
 
 
-def test_operator_endpoints_return_unified_usage_and_runtime_telemetry(endpoint, monkeypatch):
+def test_operator_endpoints_keep_site_and_direct_activity_separate(endpoint):
     import json
     from unittest.mock import patch
     import account_usage
@@ -223,21 +149,28 @@ def test_operator_endpoints_return_unified_usage_and_runtime_telemetry(endpoint,
     }
     fake_pool = SimpleNamespace(
         registry=None,
-        read_usage_snapshot=lambda: (saved, dec17),
-        operator_status=lambda: {'accounts': [], 'daily_usage': {'days': []}},
+        operator_status=lambda: {
+            'accounts': [],
+            'daily_usage': account_usage.daily_snapshot(saved, dec17, include_archive=True),
+            'usage_summary': account_usage.summary(saved, dec17),
+        },
     )
     with patch.multiple(server, OPERATOR_KEY=KEY, service_pool=fake_pool,
                         daily_usage=SimpleNamespace(today=lambda: site_payload)):
         status, _, raw = request(endpoint, '/api/operator/usage', {}, {'X-Paipu-Operator-Key': KEY})
         assert status == 200
         body = json.loads(raw)
-        assert body['integration']['legacy_direct'] == {'attempts': 70, 'successes': 66, 'failures': 4}
-        assert body['totals']['attempts'] == 90
-        assert body['totals']['successes'] == 84
+        # Site input includes cached replays and may span multiple providers in a day.
+        assert body == site_payload
+        assert body['totals']['attempts'] == 20
+        assert body['history'][-1]['attempts'] == 12
 
         status, _, raw = request(endpoint, '/api/auth/accounts', {}, {'X-Paipu-Operator-Key': KEY})
         assert status == 200
         acct = json.loads(raw)
+        assert acct['usage_summary']['total'] == {'attempts': 80, 'successes': 75, 'failures': 5}
+        assert acct['usage_summary']['today']['attempts'] == 10
+        assert acct['daily_usage']['days'][-1]['attempts'] == 10
         assert acct['replay_provider'] == server.REPLAY_PROVIDER
         assert 'game_connection_reuse' in acct
         assert 'resolved_versions' in acct

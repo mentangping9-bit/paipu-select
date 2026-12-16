@@ -448,22 +448,6 @@ class AccountPool:
                 'shared_accounts':[{'slot':slot, 'region':account.region, 'ready':s['shared_ready'],
                     'cooling':account.cooldown_until > self.clock()} for slot, account, s in active]}
 
-    def read_usage_snapshot(self):
-        """Non-mutating read of stored account usage for unified operator analytics."""
-        if self.vault is None:
-            with self.lock:
-                return self.memory_usage, self.clock()
-        if hasattr(self.vault, 'protection_snapshot'):
-            try:
-                return self.vault.protection_snapshot()
-            except (VaultUnavailable, VaultCorrupt, VaultBusy):
-                return None, self.clock()
-        try:
-            with self.lock, self.vault.locked():
-                return self.vault.load(), self.clock()
-        except (VaultUnavailable, VaultCorrupt, VaultBusy):
-            return None, self.clock()
-
     def operator_status(self):
         with self.lock, self.vault.locked() if self.vault else nullcontext():
             saved = (self.vault.load() or {'version':1}) if self.vault else self.memory_usage
@@ -484,13 +468,15 @@ class AccountPool:
                         'slowdown_level':load_scheduler.state(saved)['accounts'][str(i+1)]['level'],
                         'probation':load_scheduler.state(saved)['accounts'][str(i+1)]['probation']} for i,a in enumerate(self.accounts) for view in [views[i]]}}
 
-            return {'scheduler':schedule,'daily_usage':account_usage.daily_snapshot(saved, self.clock()),
-                    'usage_summary':account_usage.summary(saved, self.clock()),
+            now = self.clock()
+            return {'scheduler':schedule,
+                    'daily_usage':account_usage.daily_snapshot(saved, now, include_archive=True),
+                    'usage_summary':account_usage.summary(saved, now),
                     'controls': {'capacity': self.registry.capacity,
                                  'maintenance': maintenance_from(saved, self.maintenance_default)} if self.registry else None,
                     'sdk_failures':list((saved or {}).get('usage', {}).get('sdk_failures', {}).values()),
                     'usage_started_at':(saved or {}).get('usage', {}).get('started_at'),
-                    'usage_timezone':'Asia/Seoul', 'usage_day':account_usage.day_at(self.clock()),
+                    'usage_timezone':'Asia/Seoul', 'usage_day':account_usage.day_at(now),
                     'usage_persistent':bool(self.vault),
                     'active_slot':self.active_slot, 'last_used_slot':self.last_slot,
                     'last_success_slot':self.last_success_slot,
@@ -498,11 +484,11 @@ class AccountPool:
                     'accounts':[{'slot':i+1, 'email':a.email, 'region':a.region,
                         'revision': a.vault.spec.revision if self.registry else None,
                         'authenticated':a.status()['shared_ready'],
-                        'cooldown_seconds':max(0,int(a.cooldown_until-self.clock())+1),
+                        'cooldown_seconds':max(0,int(a.cooldown_until-now)+1),
                         'rate_limit_count':a.rate_limit_count,
-                        'rate_limit_seconds':max(0,int(a.rate_limit_until-self.clock())),
+                        'rate_limit_seconds':max(0,int(a.rate_limit_until-now)),
                         'last_success_at':a.last_success_at,
-                        'usage':account_usage.snapshot(saved, i+1, self.clock()),
+                        'usage':account_usage.snapshot(saved, i+1, now),
                         'unavailable_reason':a.unavailable_reason}
                         for i,a in enumerate(self.accounts) if not self.registry or a.configured]}
 

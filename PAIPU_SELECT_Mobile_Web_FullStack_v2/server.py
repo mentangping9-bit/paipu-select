@@ -872,17 +872,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.json_reply(503, {'error': '이용 통계 저장소가 설정되지 않았습니다.'})
                 try:
                     if operator_action:
-                        report = daily_usage.today()
-                        if isinstance(report, dict) and 'totals' in report and 'history' in report:
-                            import account_usage
-                            saved_usage, now_ts = (
-                                service_pool.read_usage_snapshot()
-                                if hasattr(service_pool, 'read_usage_snapshot')
-                                else (None, time.time())
-                            )
-                            if saved_usage is not None:
-                                report = account_usage.merge_with_site_usage(report, saved_usage, now_ts)
-                        return self.json_reply(200, report)
+                        return self.json_reply(200, daily_usage.today())
                     _throttle('usage:events', 360, 60)
                     daily_usage.record(body)
                 except (VaultBusy, VaultUnavailable) as error:

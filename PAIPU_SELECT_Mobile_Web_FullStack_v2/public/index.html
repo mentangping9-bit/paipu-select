@@ -92,34 +92,33 @@
             <small id="authStatus"></small>
           </div>
           <div class="operator-heading-meta">
-            <div id="operatorRuntimeBadges" class="operator-runtime-badges" hidden></div>
             <small id="operatorUpdatedAt" class="operator-updated-at" hidden></small>
           </div>
         </div>
         <div id="operatorAccess" hidden><label for="operatorKeyInput" class="field-label">운영자 인증키</label><div class="operator-unlock"><input id="operatorKeyInput" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="운영자 인증키"><button id="accountStatusBtn" type="button" class="btn outline">조회·새로고침</button></div></div>
-        <section id="operatorModeControls" class="operator-mode-card operator-top-card" aria-labelledby="operatorModeTitle" hidden>
-          <div><h3 id="operatorModeTitle">서비스 상태</h3><span id="operatorModeBadge" role="status" class="operator-badge"></span></div>
-          <button id="operatorModeBtn" type="button" class="btn outline"></button>
-          <p id="operatorModeNote" class="operator-caption"></p>
+        <details id="operatorModeControls" class="operator-data operator-service" hidden>
+          <summary><span>서비스 상태</span> <span id="operatorModeBadge" role="status" class="operator-badge"></span></summary>
+          <div id="operatorRuntimeBadges" class="operator-runtime-badges" hidden></div>
           <div id="operatorFlow" class="operator-flow"></div>
-        </section>
+          <p id="operatorModeNote" class="operator-caption"></p>
+          <button id="operatorModeBtn" type="button" class="btn outline"></button>
+        </details>
+        <div id="operatorViews" class="operator-views" role="group" aria-label="통계 보기" hidden>
+          <button type="button" id="directViewBtn" aria-pressed="true" aria-controls="accountUsage">작혼 직접 조회</button>
+          <button type="button" id="siteViewBtn" aria-pressed="false" aria-controls="operatorUsage">방문·입력 경로</button>
+        </div>
         <section id="operatorUsage" class="operator-block operator-card" aria-labelledby="operatorUsageTitle" hidden>
-          <div class="operator-section-head">
-            <div>
-              <h3 id="operatorUsageTitle">통합 방문·패보 통계</h3>
-              <p class="operator-caption">KST 기준 · 기존 직접 조회와 전체 출처 통계를 중복 없이 통합 집계</p>
-            </div>
-          </div>
+          <h3 id="operatorUsageTitle">사이트 이용 통계</h3>
+          <p class="operator-caption">이전 조회 방식과 캐시 사용분을 포함해 사이트에 입력한 패보를 출처별로 집계합니다.</p>
           <p id="operatorUsageError" role="status" hidden>이용 통계를 불러오지 못했습니다.</p>
           <div id="operatorUsageData" hidden>
-            <p id="usageIntegrationNote" class="operator-integration-note" hidden></p>
             <dl class="operator-metrics usage-summary-metrics">
               <div class="metric-accent-visit"><dt>오늘 방문</dt><dd id="usageTodayVisitors">—</dd><small id="usageTodayReplays"></small></div>
               <div class="metric-accent-period"><dt>선택 기간 합산 방문</dt><dd id="usagePeriodVisitors">—</dd><small id="usagePeriodReplays"></small></div>
               <div class="metric-accent-total"><dt>누적 합산 방문</dt><dd id="usageAllVisitors">—</dd><small id="usageAllVisitorsSince"></small></div>
-              <div class="metric-accent-success"><dt>통합 누적 패보 성공</dt><dd id="usageAllSuccesses">—</dd><small id="usageAllReplaysDetail"></small></div>
+              <div class="metric-accent-success"><dt>누적 패보 성공</dt><dd id="usageAllSuccesses">—</dd><small id="usageAllReplaysDetail"></small></div>
             </dl>
-            <p class="operator-caption">합산 방문 수는 일별 순 방문 브라우저의 합계입니다. 같은 브라우저가 다른 날 다시 방문하면 날짜마다 1회 집계됩니다.</p>
+            <p class="operator-caption">방문 수는 한국 시간 기준으로 브라우저당 하루 한 번 집계합니다.</p>
             <section class="operator-subblock" aria-labelledby="trendTitle">
               <div class="operator-section-head">
                 <h4 id="trendTitle">일별 방문·패보 추이</h4>
@@ -140,14 +139,13 @@
               <div class="usage-day-pills">
                 <p class="usage-pill"><span id="operatorUsageVisitorsLabel">순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
                 <p id="usageSelectedRatePill" class="usage-pill" hidden><span>성공률</span> <strong id="usageSelectedRate"></strong></p>
-                <p id="usageSelectedDirectPill" class="usage-pill" hidden><span>직접 조회</span> <strong id="usageSelectedDirect"></strong></p>
               </div>
             </div>
             <div class="operator-table-wrap">
               <table class="usage-table">
                 <thead><tr><th scope="col">패보 출처</th><th scope="col">입력 시도</th><th scope="col">불러오기 성공</th><th scope="col">성공률</th><th scope="col" class="usage-share-col">비중</th></tr></thead>
                 <tbody>
-                  <tr data-usage-source="majsoul"><th scope="row">작혼</th><td></td><td></td><td></td><td class="usage-share-col"></td></tr>
+                  <tr data-usage-source="majsoul"><th scope="row">작혼 링크</th><td></td><td></td><td></td><td class="usage-share-col"></td></tr>
                   <tr data-usage-source="miai"><th scope="row">Miai</th><td></td><td></td><td></td><td class="usage-share-col"></td></tr>
                   <tr data-usage-source="gokujan"><th scope="row">고쿠잔</th><td></td><td></td><td></td><td class="usage-share-col"></td></tr>
                   <tr data-usage-source="tenhou"><th scope="row">천봉 링크</th><td></td><td></td><td></td><td class="usage-share-col"></td></tr>
@@ -165,20 +163,36 @@
         <section id="accountUsage" hidden>
           <section class="operator-block operator-card" aria-labelledby="directPoolTitle">
             <div class="operator-section-head">
-              <div>
-                <h3 id="directPoolTitle">공용 작혼 계정 · 직접 조회 현황</h3>
-                <p class="operator-caption">캐시 재사용을 제외한 실제 작혼 서버 직접 조회 및 계정 풀 상태입니다.</p>
-              </div>
+              <h3 id="directPoolTitle">작혼 계정 조회 현황</h3>
+              <small><span>마지막 직접 조회</span> <span id="usageLastAttempt"></span> KST</small>
             </div>
             <dl class="operator-metrics">
-              <div><dt>오늘 직접 조회</dt><dd id="usageTodayTotal">—</dd><small id="usageTodayOutcomes"></small></div>
-              <div><dt>누적 직접 조회</dt><dd id="usageAllTotal">—</dd><small id="usageAllRate">집계 시작 이후</small></div>
-              <div><dt>사용 가능 계정</dt><dd id="usageReadyTotal">—</dd><small id="usageRestTotal"></small></div>
-              <div><dt>마지막 직접 조회</dt><dd id="usageLastAttempt" class="metric-time">—</dd><small>한국시간</small></div>
+              <div class="metric-accent-period"><dt>오늘 직접 조회</dt><dd id="usageTodayTotal">—</dd><small id="usageTodayOutcomes"></small></div>
+              <div class="metric-accent-success"><dt>오늘 성공률</dt><dd id="usageTodayRate">—</dd><small>처리 완료 기준</small></div>
+              <div class="metric-accent-total"><dt>누적 직접 조회</dt><dd id="usageAllTotal">—</dd><small id="usageAllRate"></small></div>
+              <div class="metric-accent-visit"><dt>사용 가능 계정</dt><dd id="usageReadyTotal">—</dd><small id="usageRestTotal"></small></div>
             </dl>
-            <div id="accountStateSummary" class="account-state-summary"></div>
+            <section class="operator-subblock" aria-labelledby="directTrendTitle">
+              <div class="operator-section-head">
+                <h4 id="directTrendTitle">일별 직접 조회</h4>
+                <select id="directPeriod" aria-label="조회 기간">
+                  <option value="7" selected>최근 7일</option>
+                  <option value="30">최근 30일</option>
+                  <option value="90">최근 90일</option>
+                  <option value="180">최근 180일</option>
+                </select>
+              </div>
+              <div class="trend-legend"><span class="legend-attempt">조회 시도</span><span class="legend-success">성공</span><span class="legend-failure">실패</span></div>
+              <div id="directChart" class="usage-chart"></div>
+              <div class="usage-day-detail">
+                <select id="directDay" aria-label="상세 보기"></select>
+                <output id="directDayCounts" aria-live="polite"></output>
+              </div>
+              <details class="operator-data"><summary>집계 기준</summary><p id="usageInfo" class="hint"></p></details>
+            </section>
             <div class="operator-subblock" aria-labelledby="accountsTitle">
-              <div class="operator-section-head"><div><h4 id="accountsTitle">계정 현황</h4><small id="operatorAccountCount"></small></div><select id="accountFilter" aria-label="계정 필터"><option value="all">전체 계정</option><option value="ready">정상</option><option value="resting">휴식·대기</option><option value="attention">확인 필요</option></select></div>
+              <div class="operator-section-head"><h4 id="accountsTitle">계정 현황</h4><small id="operatorAccountCount"></small></div>
+              <div id="accountStateSummary" class="account-state-summary" role="group" aria-label="계정 필터"></div>
               <details id="operatorAddAccount" class="operator-data" hidden>
                 <summary>계정 추가</summary>
                 <form id="operatorAddForm" class="operator-add-form" autocomplete="off">
@@ -190,9 +204,9 @@
               </details>
               <div id="usageCards" class="operator-table-wrap"></div><p id="accountFilterEmpty" class="operator-caption" hidden></p>
             </div>
-            <details class="operator-data"><summary>집계 기준</summary><p id="usageInfo" class="hint"></p></details>
           </section>
-          <section class="operator-block operator-card operator-tools-card" aria-label="운영 도구">
+          <details id="operatorTools" class="operator-data operator-block operator-card operator-tools-card" hidden>
+            <summary>운영 도구</summary>
             <section id="operatorReplayPanel" class="operator-replay" aria-labelledby="operatorReplayTitle" hidden>
               <div class="operator-section-head"><h3 id="operatorReplayTitle">패보 조회 테스트</h3></div>
               <p class="operator-caption">점검 중에도 조회 계정 하나로 실제 작혼 패보를 가져와 변환합니다. 기존 조회 제한은 그대로 적용됩니다.</p>
@@ -225,7 +239,7 @@
               <p id="operatorProviderHold" class="operator-caption" hidden></p>
               <p class="operator-caption">작혼의 조회 제한과 계정별 보호 대기는 그대로 적용됩니다.</p>
             </details>
-          </section>
+          </details>
         </section>
         <details id="operatorSettings" class="operator-settings"><summary>계정 인증 및 상세 설정</summary>
           <details id="sdkIncidentPanel" hidden><summary>최근 Yostar 인증 오류</summary><ul id="sdkIncidentList"></ul></details>
