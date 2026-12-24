@@ -18,8 +18,8 @@
     return parseUrlJSON(s);
   }
 
-  // PF3 is exported as a single match. Never feed its 14-field hands to
-  // the four-player score repair, NAGA URL or Epsilon-Prism pipelines.
+  // PF3 uses its own mjai encoder. Keep its 14-field hands away from
+  // four-player score repair and the NAGA URL builder.
   function sanmaRecord(data) {
     if (!isObj(data) || data.ratingc !== 'PF3') return null;
     const validHand = hand => Array.isArray(hand) && hand.length === 14 &&
@@ -91,6 +91,7 @@
       const ruleDisp = String(entry.meta.rule?.disp || '');
       if (/三人|三麻|サンマ/.test(ruleDisp)) throw new Error('NAGA는 3인 마작 패보를 분석하지 못합니다.');
       const source = {
+        record: {...entry.meta, log:entry.rounds},
         name: Array.isArray(entry.meta.name) ? entry.meta.name.map(String) : ['East', 'South', 'West', 'North'],
         rule: isObj(entry.meta.rule) ? entry.meta.rule : {aka: 1},
       };
@@ -278,5 +279,29 @@
     const text = urlsForSelection(rounds, selectedIds, anonymous);
     return text ? text.split('\n').map(parseUrlJSON) : [];
   }
-  globalThis.NagaParser = Object.freeze({parseText, sanmaRecord, urlsForSelection, jsonForSelection, winSummary, isIncompleteWin, parseUrlJSON, collect, MAX_BYTES});
+  // Full downloads keep the input hands and match metadata. NAGA's per-hand
+  // URLs can have score repairs and a reduced header, so don't rebuild from them.
+  function fullRecord(rounds, anonymous) {
+    if (!rounds.length) throw new Error('먼저 패보를 불러오세요.');
+    const sources = [...new Set(rounds.map(round => round.source))];
+    const first = sources[0];
+    const record = {...first.record};
+    if (sources.length > 1) {
+      const key = source => JSON.stringify([source.record.ref, source.name, source.rule]);
+      const id = key(first);
+      const seen = new Set();
+      for (const source of sources) {
+        if (key(source) !== id) throw new Error('한 대국의 패보를 불러와 주세요.');
+        for (const hand of source.record.log) {
+          const handId = hand[0].slice(0, 2).join('.');
+          if (seen.has(handId)) throw new Error('한 대국의 패보를 불러와 주세요.');
+          seen.add(handId);
+        }
+      }
+      record.log = sources.flatMap(source => source.record.log);
+    }
+    if (anonymous) record.name = ['Aさん','Bさん','Cさん','Dさん'];
+    return record;
+  }
+  globalThis.NagaParser = Object.freeze({parseText, sanmaRecord, fullRecord, urlsForSelection, jsonForSelection, winSummary, isIncompleteWin, parseUrlJSON, collect, MAX_BYTES});
 })();

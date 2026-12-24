@@ -18,6 +18,15 @@ require('../public/epsilon-jsonl.js');
   const input = fs.readFileSync(path.join(__dirname, 'fixture.json'), 'utf8');
   const source = JSON.parse(input);
   const rounds = NagaParser.parseText(input);
+  assert.deepEqual(NagaParser.fullRecord(rounds, false), source);
+  assert.deepEqual(NagaParser.fullRecord(rounds, true),
+    {...source, name:['Aさん','Bさん','Cさん','Dさん']});
+  const split = source.log.map(hand => ({...source, log:[hand]}));
+  assert.deepEqual(NagaParser.fullRecord(NagaParser.collect(split), false), source);
+  assert.throws(() => NagaParser.fullRecord(NagaParser.collect([source, {...source}]), false));
+  split[1].ref = 'unrelated';
+  assert.throws(() => NagaParser.fullRecord(NagaParser.collect(split), false));
+  assert.deepEqual(NagaParser.fullRecord(rounds, false), JSON.parse(input));
   const output = await PaipuEpsilon.convert(rounds, false);
   const events = output.trimEnd().split('\n').map(JSON.parse);
   assert.deepEqual(events[0].names, source.name);

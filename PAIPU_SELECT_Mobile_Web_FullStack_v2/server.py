@@ -70,7 +70,7 @@ LEGACY_REPLAY_PATH = '/majsoul'
 ACCESS_REQUIRED = {'code': 'ACCESS_REQUIRED', 'error': '비밀번호를 입력하고 입장해 주세요.'}
 private_access = PrivateAccess(os.getenv('PAIPU_PRIVATE_ACCESS_SECRET', ''))
 STATIC_PATHS = {'/mortal-classic.js', '/mortal-home.js', '/mortal-import.js', '/styles.css', '/app.js', '/converter.js', '/link-utils.js', '/i18n.js', '/backend.js', '/clipboard.js', '/service-status.js', '/operator-dashboard.js', '/assets/wordmark.svg', '/assets/mascot.webp', '/assets/mascot-apology.webp', '/assets/favicon.svg', '/assets/Nunito-OFL.txt', '/assets/NanumSquareRound-LICENSE.txt', '/assets/ZenMaruGothic-OFL.txt', '/assets/nanum-square-round-ko.woff2', '/assets/rounded-ja.woff2', '/assets/rounded-en.woff2'}
-STATIC_PATHS.update({'/epsilon-jsonl.js', '/epsilon-convlog.js',
+STATIC_PATHS.update({'/epsilon-jsonl.js', '/sanma-jsonl.js', '/epsilon-convlog.js',
                      '/epsilon-convlog_bg.wasm', '/assets/convlog-LICENSE.txt', '/assets/discord-contact.webp',
                      '/assets/mascot-letter.webp', '/assets/paipu-display-ko.woff2', '/usage.js'})
 VISITOR_COOKIE = 'ps_visitor'
@@ -723,7 +723,7 @@ class Handler(SimpleHTTPRequestHandler):
             html = html.replace('data-mortal-remote="paused"', 'data-mortal-remote="ready"')
         for name in ('app.js', 'backend.js', 'clipboard.js', 'service-status.js', 'operator-dashboard.js',
                      'converter.js', 'mortal-classic.js', 'mortal-import.js', 'mortal-home.js', 'link-utils.js',
-                     'i18n.js', 'styles.css', 'epsilon-jsonl.js', 'usage.js'):
+                     'i18n.js', 'styles.css', 'epsilon-jsonl.js', 'sanma-jsonl.js', 'usage.js'):
             html = html.replace(f'./{name}"', f'./{name}?v={BUILD}"')
         raw = html.encode('utf-8')
         self.send_response(200)
