@@ -429,6 +429,8 @@ html[data-mortal-remote="ready"] [data-mortal-paused]{display:none!important}
 #sanmaPanel .panel-head{flex-wrap:wrap;gap:8px}
 #sanmaPanel .match-box>div:first-child{min-width:0}
 #sanmaPanel .match-names{font-size:13px}
-#sanmaPanel .option-line{margin-block:12px}
-#sanmaDownloadBtn{min-height:52px;white-space:normal;line-height:1.4}
+#sanmaPanel .option-line,#roundPanel .option-line{margin-block:12px}
+.match-exports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.match-exports .btn{min-height:50px;padding:11px 10px;white-space:normal;line-height:1.4}
+@media(max-width:660px){.match-exports{grid-template-columns:1fr;gap:8px}}
 .operator-mode .replay-formats{display:none}

@@ -98,6 +98,7 @@ let sanma=null;
 function clearSanma(){
  sanma=null;
  $('sanmaPanel').hidden=true;
+ $('sanmaError').hidden=true;
  for(const id of ['sanmaTitle','sanmaNames','sanmaRounds'])$(id).textContent='';
 }
 function showSanma(record,title){
@@ -377,16 +378,21 @@ function downloadReplayFile(text,type,name){
  const link=document.createElement('a');link.href=url;link.download=name;link.click();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-async function saveEpsilonJSONL(){
- const match=rounds, button=$('epsilonDownloadBtn'), error=$('epsilonError');
+async function saveEpsilonJSONL(three){
+ const match=three?sanma:rounds;
+ if(!match||(!three&&!match.length))return;
+ const button=$(three?'sanmaEpsilonBtn':'epsilonDownloadBtn');
+ const error=$(three?'sanmaError':'epsilonError');
+ const anonymous=$(three?'sanmaAnonymous':'anonymousCheck').checked;
+ const current=()=>match===(three?sanma:rounds);
  error.hidden=true;
  button.disabled=true;
  button.textContent=t('JSONL 변환 중…');
  try{
-  const text=await globalThis.PaipuEpsilon.convert(match,$('anonymousCheck').checked);
-  if(rounds===match)downloadReplayFile(text,'application/x-ndjson','PAIPU_Epsilon.jsonl');
+  const text=three?globalThis.PaipuSanma.convert(match,anonymous):await globalThis.PaipuEpsilon.convert(match,anonymous);
+  if(current())downloadReplayFile(text,'application/x-ndjson',three?'PAIPU_Epsilon_3P.jsonl':'PAIPU_Epsilon.jsonl');
  }catch(failure){
-  if(rounds===match){error.textContent=t('JSONL 변환에 실패했습니다.')+' '+i18n.error(failure.message);error.hidden=false;}
+  if(current()){error.textContent=t('JSONL 변환에 실패했습니다.')+' '+i18n.error(failure.message);error.hidden=false;}
  }finally{
   button.disabled=false;button.textContent=t('Epsilon-Prism용 전체 JSONL 저장');
  }
@@ -403,13 +409,21 @@ function saveOutput(){downloadReplayFile($('outputArea').value,'text/plain','NAG
 window.addEventListener('pagehide',()=>{$('operatorKeyInput').value='';});
 $('nagaBtn').onclick=openNaga;
 $('jsonDownloadBtn').onclick=saveJSON;
+$('fullJsonDownloadBtn').onclick=()=>{
+ const error=$('epsilonError');error.hidden=true;
+ try{
+  const match=parser.fullRecord(rounds,$('anonymousCheck').checked);
+  downloadReplayFile(JSON.stringify(match,null,2),'application/json','PAIPU_yonma.json');
+ }catch(failure){error.textContent=i18n.error(failure.message);error.hidden=false;}
+};
 $('sanmaDownloadBtn').onclick=()=>{
  if(!sanma)return;
  const match=$('sanmaAnonymous').checked?{...sanma,name:['Aさん','Bさん','Cさん']}:sanma;
  downloadReplayFile(JSON.stringify(match,null,2),'application/json','PAIPU_sanma.json');
 };
 $('sanmaResetBtn').onclick=()=>{clearSanma();$('resetBtn').click();};
-$('epsilonDownloadBtn').onclick=saveEpsilonJSONL;
+$('sanmaEpsilonBtn').onclick=()=>saveEpsilonJSONL(true);
+$('epsilonDownloadBtn').onclick=()=>saveEpsilonJSONL(false);
 $('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('file');$('convertUrlBtn').onclick=loadFromUrl;const zone=$('dropzone');zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('jsonInput').click();}};zone.ondragover=e=>{e.preventDefault();zone.classList.add('hover');};zone.ondragleave=()=>zone.classList.remove('hover');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('hover');readFile(e.dataTransfer?.files?.[0]);};
 $('jsonInput').onchange=e=>readFile(e.target.files?.[0],$('classicOriginal').getAttribute('href'));
 $('mortalTab').onclick=()=>switchTab('mortal');

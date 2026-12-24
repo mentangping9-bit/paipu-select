@@ -58,9 +58,9 @@
         <p class="letter-sub">그동안 기다려 주셔서 감사합니다. 공유 문구 전체를 붙여넣어도 바로 불러옵니다.</p>
       </aside>
       <dl class="replay-formats" aria-label="변환 형식">
-        <div><dt>NAGA</dt><dd>선택한 국의 제출용 URL</dd></div>
-        <div><dt>Epsilon-Prism</dt><dd>전체 대국 JSONL 저장</dd></div>
-        <div class="sanma-format"><dt>작혼 3인마작</dt><dd>전체 대국 JSON 저장</dd></div>
+        <div><dt>NAGA</dt><dd>4인마작 국별 제출 링크</dd></div>
+        <div><dt>Epsilon-Prism</dt><dd>3인·4인마작 JSONL 저장</dd></div>
+        <div class="sanma-format"><dt>전체 패보</dt><dd>3인·4인마작 JSON 저장</dd></div>
       </dl>
       <div id="usageGuide" class="usage-guide">
         <p class="guide-purpose">작혼 패보를 NAGA에서 분석할 수 있는 링크로 변환합니다.</p>
@@ -277,19 +277,26 @@
         <div class="match-count"><strong id="sanmaRounds"></strong><span>국</span></div>
       </div>
       <label class="option-line"><input type="checkbox" id="sanmaAnonymous"><span>플레이어 닉네임 익명화</span></label>
-      <button id="sanmaDownloadBtn" class="btn primary full" type="button">전체 패보 JSON 저장 ↓</button>
-      <p class="hint">3인마작은 모든 국을 하나의 JSON 파일로 저장합니다. NAGA 제출용 링크는 4인마작에서만 만들 수 있습니다.</p>
+      <div class="match-exports">
+        <button id="sanmaDownloadBtn" class="btn primary" type="button">전체 패보 JSON 저장 ↓</button>
+        <button id="sanmaEpsilonBtn" class="btn outline" type="button">Epsilon-Prism용 전체 JSONL 저장</button>
+      </div>
+      <p id="sanmaError" class="error" role="alert" hidden></p>
+      <p class="hint">Epsilon-Prism에서 3인마작 모델로 JSONL 파일을 열어 주세요. NAGA 제출용 링크는 4인마작에서만 만들 수 있습니다.</p>
     </section>
     <section class="panel" id="roundPanel" hidden>
       <div class="panel-head"><div><h2>분석할 국 선택</h2></div><button type="button" id="resetBtn" class="linkbtn">다른 패보 ↗</button></div>
       <div class="match-box"><div class="match-mark">牌</div><div><div class="match-sub">불러온 패보</div><div id="matchTitle" class="match-title">—</div><div id="matchNames" class="match-names"></div></div><div class="match-count"><strong id="totalRounds">0</strong><span>국</span></div></div>
       <button id="classicSaveBtn" type="button" class="btn outline" hidden>이 브라우저에 패보 저장</button>
+      <label class="option-line"><input type="checkbox" id="anonymousCheck"><span>플레이어 닉네임 익명화</span></label>
+      <div class="match-exports">
+        <button id="fullJsonDownloadBtn" class="btn primary" type="button">전체 패보 JSON 저장 ↓</button>
+        <button id="epsilonDownloadBtn" class="btn outline" type="button">Epsilon-Prism용 전체 JSONL 저장</button>
+      </div>
+      <p id="epsilonError" class="error" role="alert" hidden></p>
       <div class="pick-heading"><div><p>체크한 국만 NAGA용 링크에 포함됩니다.</p></div><span class="selectedbadge" id="selectedCount">0국 선택</span></div>
       <div class="tools"><button id="allBtn" type="button" class="chip">전체</button><button id="eastBtn" type="button" class="chip">동국</button><button id="southBtn" type="button" class="chip">남국</button><button id="noneBtn" type="button" class="chip">해제</button></div>
       <div class="round-columns" aria-hidden="true"><span>국</span><span>결과 · 점수</span></div><div id="roundList" class="round-grid"></div>
-      <label class="option-line"><input type="checkbox" id="anonymousCheck"><span>플레이어 닉네임 익명화</span></label>
-      <div class="result-actions"><button id="epsilonDownloadBtn" class="btn outline" type="button">Epsilon-Prism용 전체 JSONL 저장</button></div>
-      <p id="epsilonError" class="error" role="alert" hidden></p>
       <div class="selection-action"><div class="summary-line"><span>선택한 국 <strong id="summaryCount">0</strong>개</span><span><strong id="costCount">0</strong>개 국의 URL 생성</span></div>
       <button id="generateBtn" class="btn primary full" type="button" disabled>NAGA용 패보 생성</button></div>
     </section>
@@ -315,6 +322,6 @@
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./usage.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./epsilon-jsonl.js"></script><script src="./app.js"></script>
+<script src="./i18n.js"></script><script src="./converter.js"></script><script src="./mortal-classic.js"></script><script src="./mortal-import.js"></script><script src="./usage.js"></script><script src="./mortal-home.js"></script><script src="./link-utils.js"></script><script src="./backend.js"></script><script src="./clipboard.js"></script><script src="./service-status.js"></script><script src="./operator-dashboard.js"></script><script src="./sanma-jsonl.js"></script><script src="./epsilon-jsonl.js"></script><script src="./app.js"></script>
 </body>
 </html>
