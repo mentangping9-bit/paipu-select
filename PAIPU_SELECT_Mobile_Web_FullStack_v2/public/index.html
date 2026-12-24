@@ -60,6 +60,7 @@
       <dl class="replay-formats" aria-label="변환 형식">
         <div><dt>NAGA</dt><dd>선택한 국의 제출용 URL</dd></div>
         <div><dt>Epsilon-Prism</dt><dd>전체 대국 JSONL 저장</dd></div>
+        <div class="sanma-format"><dt>작혼 3인마작</dt><dd>전체 대국 JSON 저장</dd></div>
       </dl>
       <div id="usageGuide" class="usage-guide">
         <p class="guide-purpose">작혼 패보를 NAGA에서 분석할 수 있는 링크로 변환합니다.</p>
@@ -268,6 +269,16 @@
         <p class="hint">원본이 열리면 💾 버튼으로 전체 패보를 저장할 수 있습니다. 원본에도 ‘Not Found’가 뜨면 해당 주소에는 패보가 없습니다.</p>
         <div class="classic-actions"><a id="classicOriginal" class="btn outline" target="_blank" rel="noopener noreferrer">모탈 원본 열기</a><button id="classicSavedFile" class="btn outline" type="button">저장한 패보 열기</button></div>
       </div>
+    </section>
+    <section class="panel" id="sanmaPanel" aria-labelledby="sanmaHeading" hidden>
+      <div class="panel-head"><h2 id="sanmaHeading">3인마작 패보</h2><button type="button" id="sanmaResetBtn" class="linkbtn">다른 패보 ↗</button></div>
+      <div class="match-box">
+        <div><div class="match-title" id="sanmaTitle"></div><div class="match-names" id="sanmaNames"></div></div>
+        <div class="match-count"><strong id="sanmaRounds"></strong><span>국</span></div>
+      </div>
+      <label class="option-line"><input type="checkbox" id="sanmaAnonymous"><span>플레이어 닉네임 익명화</span></label>
+      <button id="sanmaDownloadBtn" class="btn primary full" type="button">전체 패보 JSON 저장 ↓</button>
+      <p class="hint">3인마작은 모든 국을 하나의 JSON 파일로 저장합니다. NAGA 제출용 링크는 4인마작에서만 만들 수 있습니다.</p>
     </section>
     <section class="panel" id="roundPanel" hidden>
       <div class="panel-head"><div><h2>분석할 국 선택</h2></div><button type="button" id="resetBtn" class="linkbtn">다른 패보 ↗</button></div>

@@ -94,11 +94,37 @@ function normalizeRecord(v){if(typeof v==='string'){try{return JSON.parse(v);}ca
  throw new Error(t('서버 응답에 천봉 JSON이 없습니다.'));}
 let instantOutput=false;
 let classicToSave=null;
+let sanma=null;
+function clearSanma(){
+ sanma=null;
+ $('sanmaPanel').hidden=true;
+ for(const id of ['sanmaTitle','sanmaNames','sanmaRounds'])$(id).textContent='';
+}
+function showSanma(record,title){
+ sanma=record;
+ rounds=[];chosen.clear();instantOutput=false;latestFile='';
+ $('roundPanel').hidden=true;$('resultPanel').hidden=true;
+ $('roundList').replaceChildren();$('matchNames').textContent='';
+ $('outputArea').value='';updateTextView('');
+ $('copyCheckInput').value='';$('copyCheckStatus').textContent='';
+ $('errorBox').hidden=true;
+ $('sanmaTitle').textContent=record.rule?.disp||t(title);
+ $('sanmaNames').textContent=record.name.join(' · ');
+ $('sanmaRounds').textContent=String(record.log.length);
+ $('sanmaPanel').hidden=false;
+ $('sanmaPanel').scrollIntoView({behavior:'smooth',block:'start'});
+}
 function importData(data,title,instant=false){
+ clearSanma();
  classicToSave=null;
  $('classicSaveBtn').hidden=true;
  try{
   const source=typeof data==='string'?data:JSON.stringify(normalizeRecord(data));
+  if(source.length>parser.MAX_BYTES)throw Error(t('10MB를 넘는 파일은 지원하지 않습니다.'));
+  let dataObj;
+  try{dataObj=normalizeRecord(typeof data==='string'?JSON.parse(data.replace(/^\uFEFF/,'')):data);}catch{dataObj={};}
+  const three=parser.sanmaRecord(dataObj);
+  if(three){showSanma(three,title);return true;}
   const parsed=parser.parseText(source);
   if(!parsed.length)throw Error(t('대국 기록을 찾지 못했습니다.'));
   rounds=parsed;
@@ -110,8 +136,6 @@ function importData(data,title,instant=false){
   $('resultPanel').hidden=true;
   $('matchTitle').textContent=t(title);
   $('totalRounds').textContent=String(rounds.length);
-  let dataObj;
-  try{dataObj=typeof data==='string'?JSON.parse(data):normalizeRecord(data);}catch{dataObj={};}
   const name=Array.isArray(dataObj)?dataObj[0]?.name:dataObj?.name;
   $('matchNames').textContent=Array.isArray(name)?name.join(' · '):'';
   $('errorBox').hidden=true;
@@ -284,6 +308,7 @@ async function loadFromMortal(){
 async function loadFromUrl(){
  const raw=$('paipuInput').value.trim();
  if(busy)return;
+ clearSanma();
  if(sharedMode){
   const shared=sharedReportLink(raw);
   if(shared)return loadSharedReport(shared,raw);
@@ -378,6 +403,12 @@ function saveOutput(){downloadReplayFile($('outputArea').value,'text/plain','NAG
 window.addEventListener('pagehide',()=>{$('operatorKeyInput').value='';});
 $('nagaBtn').onclick=openNaga;
 $('jsonDownloadBtn').onclick=saveJSON;
+$('sanmaDownloadBtn').onclick=()=>{
+ if(!sanma)return;
+ const match=$('sanmaAnonymous').checked?{...sanma,name:['Aさん','Bさん','Cさん']}:sanma;
+ downloadReplayFile(JSON.stringify(match,null,2),'application/json','PAIPU_sanma.json');
+};
+$('sanmaResetBtn').onclick=()=>{clearSanma();$('resetBtn').click();};
 $('epsilonDownloadBtn').onclick=saveEpsilonJSONL;
 $('urlTab').onclick=()=>switchTab('url');$('fileTab').onclick=()=>switchTab('file');$('convertUrlBtn').onclick=loadFromUrl;const zone=$('dropzone');zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('jsonInput').click();}};zone.ondragover=e=>{e.preventDefault();zone.classList.add('hover');};zone.ondragleave=()=>zone.classList.remove('hover');zone.ondrop=e=>{e.preventDefault();zone.classList.remove('hover');readFile(e.dataTransfer?.files?.[0]);};
 $('jsonInput').onchange=e=>readFile(e.target.files?.[0],$('classicOriginal').getAttribute('href'));
@@ -612,6 +643,7 @@ $('operatorPauseForm').onsubmit=event=>{
 $('operatorPauseRelease').onclick=()=>changeOperatorLimit('resume',$('operatorPauseRelease'));
 function clearOperatorPreview(){
  if(!operatorPreview)return;
+ clearSanma();
  operatorPreview=false;rounds=[];chosen=new Set();latestFile='';
  $('roundPanel').hidden=true;$('resultPanel').hidden=true;
  $('roundList').replaceChildren();$('matchNames').textContent='';$('outputArea').value='';updateTextView('');

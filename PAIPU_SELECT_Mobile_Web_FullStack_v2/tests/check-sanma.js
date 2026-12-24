@@ -1,0 +1,12 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+require('../public/converter.js');
+const parser = globalThis.NagaParser;
+const match = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const original = JSON.stringify(match);
+assert.equal(parser.sanmaRecord(match), match);
+assert.equal(JSON.stringify(match), original);
+assert.throws(() => parser.parseText(original), 'PF3 must not generate NAGA submissions');
+assert.equal(parser.sanmaRecord({ratingc:'PF4'}), null);
+assert.throws(() => parser.sanmaRecord({...match, name:['A','B','C','D']}));
+assert.throws(() => parser.sanmaRecord({...match, log:[match.log[0].slice(0, 13)]}));

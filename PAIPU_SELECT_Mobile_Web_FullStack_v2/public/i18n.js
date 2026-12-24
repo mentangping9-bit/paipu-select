@@ -2,6 +2,14 @@
 (() => {
 'use strict';
 const messages = {
+  "작혼 3인마작": {"en":"3-player Mahjong Soul","ja":"雀魂の三人麻雀"},
+  "전체 대국 JSON 저장": {"en":"Full replay as JSON","ja":"対局全体をJSONで保存"},
+  "3인마작 패보": {"en":"Three-player replay","ja":"三人麻雀の牌譜"},
+  "전체 패보 JSON 저장 ↓": {"en":"Download full replay as JSON ↓","ja":"全局の牌譜をJSONで保存 ↓"},
+  "3인마작은 모든 국을 하나의 JSON 파일로 저장합니다. NAGA 제출용 링크는 4인마작에서만 만들 수 있습니다.": {"en":"All hands are saved in one JSON file. NAGA links are available for four-player games only.","ja":"三人麻雀は全局を1つのJSONファイルに保存します。NAGA用のリンクは四人麻雀のみ作成できます。"},
+  "3인마작 패보의 좌석이나 국별 기록을 확인할 수 없습니다.": {"en":"The three-player replay has invalid seat or hand data.","ja":"三人麻雀の座席情報または各局の記録を確認できません。"},
+  "작혼에서 요청한 패보와 다른 패보를 반환했습니다.": {"en":"Mahjong Soul returned a different replay.","ja":"雀魂から指定された牌譜とは異なる牌譜が返されました。"},
+  "작혼 패보의 대국 인원이나 좌석 정보를 확인할 수 없습니다.": {"en":"Unable to verify the player count or seats in this Mahjong Soul replay.","ja":"雀魂の牌譜の人数または座席情報を確認できません。"},
   "통계 보기": {"en":"Statistics view","ja":"統計の切り替え"},
   "작혼 직접 조회": {"en":"Direct lookups","ja":"雀魂の直接取得"},
   "방문·입력 경로": {"en":"Visits & sources","ja":"訪問・入力元"},

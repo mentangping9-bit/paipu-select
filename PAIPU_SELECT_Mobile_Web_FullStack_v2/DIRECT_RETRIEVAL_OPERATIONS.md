@@ -25,7 +25,7 @@ Neon의 Phase 5·6 로컬 실측에서 JP 계정 한 개로 서로 다른 패보
 | `app_identity.py` | 헬스 체크의 버전과 발신 요청의 앱 식별자 관리 |
 | `regional_auth.py` | 지역별 Yostar V4 요청, 이메일 검증, 세션 갱신, 백업 호스트 전환 조건 |
 | `version_resolver.py` | Unity 제품 버전·공식 배포 해시·리소스 버전 확인, 지역별 300초 캐시 |
-| `majsoul_client.py` | 게이트웨이 선택, WebSocket 연결·OAuth, 패보 RPC, UUID·4인·용량 검사, tensoul 변환 호출 |
+| `majsoul_client.py` | 게이트웨이 선택, WebSocket 연결·OAuth, 패보 RPC, UUID·3인/4인 좌석·용량 검사, tensoul 변환 호출 |
 | `postgres_vault.py`, `replay_store.py` | DB 세션 잠금과 암호문 저장, 패보 캐시·전역 제한 영속화 |
 | `sdk_diagnostics.py` | 허용한 오류 단계·사유·숫자 코드·응답 형식만 추출 |
 

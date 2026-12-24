@@ -24,7 +24,7 @@ from ms import protocol_pb2 as pb
 from ms.base import MSRPCChannel
 from ms.rpc import Lobby
 from paipu_vendor.mahjong_url_parser.models import RemoteReplayError
-from paipu_vendor.mahjong_url_parser.sources.majsoul import _convert_record, _fill_device
+from paipu_vendor.mahjong_url_parser.sources.majsoul import _convert_record, _fill_device, _valid_seats
 
 VERSIONS = json.loads(Path(__file__).with_name("client_versions.json").read_text())["regions"]
 HOSTS = {"kr": "engs.mahjongsoul.com", "en": "engs.mahjongsoul.com", "jp": "jpgs.mahjongsoul.com"}
@@ -221,7 +221,9 @@ async def _read_record(lobby, replay_id, profile):
         record = await asyncio.wait_for(lobby.fetch_game_record(request), timeout=25)
     if record.error.code:
         raise GameError("fetch_record", record.error.code)
-    if record.head.uuid != replay_id or len(record.head.accounts) != 4:
+    if record.head.uuid != replay_id:
+        raise GameError("record_id")
+    if not _valid_seats(record.head):
         raise GameError("record_shape")
     if not record.data and record.data_url:
         record.data = await download_record(record.data_url)
