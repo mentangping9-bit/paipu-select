@@ -19,6 +19,7 @@ from ms.rpc import Lobby
 
 from ..models import (
     AuthenticationRequired,
+    InvalidTenhouJson,
     MahjongSoulCredentials,
     RemoteReplayError,
     ReplayNotFoundError,
@@ -335,10 +336,30 @@ async def _download_record_data(url: str) -> bytes:
     return raw
 
 
+def _valid_seats(head) -> bool:
+    # CPU seats can be absent from accounts. The score table is authoritative.
+    players = head.result.players
+    if len(players) not in (3, 4):
+        return False
+    seats = set(range(len(players)))
+    accounts = {account.seat for account in head.accounts}
+    return ({player.seat for player in players} == seats
+            and len(accounts) == len(head.accounts) and accounts <= seats)
+
+
 def _convert_record(record: pb.ResGameRecord) -> dict[str, Any]:
     try:
         from tensoul.downloader import MajsoulPaipuDownloader
 
+        # tensoul reads the four-player rank unconditionally. Use the sanma
+        # rank when supplied, without modifying the original provider response.
+        if len(record.head.result.players) == 3:
+            match = pb.ResGameRecord()
+            match.CopyFrom(record)
+            for account in match.head.accounts:
+                if account.level3.id:
+                    account.level.CopyFrom(account.level3)
+            record = match
         payload = MajsoulPaipuDownloader()._handle_game_record(record)
     except (FileNotFoundError, ModuleNotFoundError) as exc:
         raise RemoteReplayError(
@@ -348,7 +369,10 @@ def _convert_record(record: pb.ResGameRecord) -> dict[str, Any]:
         raise RemoteReplayError("雀魂牌谱转换为 Tenhou/6 JSON 失败。") from exc
     if not isinstance(payload, dict):
         raise RemoteReplayError("雀魂转换器返回了无效数据。")
-    validate_tenhou_json(payload)
+    try:
+        validate_tenhou_json(payload)
+    except InvalidTenhouJson as exc:
+        raise RemoteReplayError("雀魂转换器返回了无效牌谱。") from exc
     return payload
 
 
@@ -492,8 +516,8 @@ async def _fetch_from_gateway(
             record.data = await _download_record_data(str(record.data_url))
         if str(record.head.uuid) != reference.replay_id:
             raise RemoteReplayError("雀魂服务器返回了不同的牌谱 ID。")
-        if len(record.head.accounts) != 4:
-            raise RemoteReplayError("自定义牌谱仅支持四人立直麻将。")
+        if not _valid_seats(record.head):
+            raise RemoteReplayError("雀魂服务器返回的牌谱座位信息不完整。")
         return MahjongSoulFetch(
             payload=_convert_record(record),
             yostar_session=yostar_session,

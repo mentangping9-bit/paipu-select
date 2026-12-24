@@ -591,7 +591,7 @@ class AccountPool:
             safe_stage = stage if stage in ('fetch_record', 'oauth_auth', 'oauth_check',
                 'oauth_login', 'account_unbound', 'sdk_login', 'sdk_refresh',
                 'client_version', 'gateway', 'connection', 'connection_result',
-                'conversion', 'record_shape', 'record_download', 'record_size') else 'unclassified'
+                'conversion', 'record_id', 'record_shape', 'record_download', 'record_size') else 'unclassified'
             print('Replay account failure:', index+1, type(exc).__name__, safe_stage,
                   code if type(code) is int else 0, flush=True)
             if stage == 'fetch_record' and code == 540:

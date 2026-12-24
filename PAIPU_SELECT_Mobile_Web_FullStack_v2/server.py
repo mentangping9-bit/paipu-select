@@ -233,6 +233,10 @@ def check_tenhou(v):
         raise ValueError("천봉 JSON의 log 데이터가 없습니다.")
     if len(v["log"]) > 120 or len(json.dumps(v, ensure_ascii=False)) > MAX_JSON:
         raise ValueError("패보가 너무 큽니다.")
+    if v.get("ratingc") == "PF3":
+        from paipu_vendor.mahjong_url_parser.tenhou import validate_tenhou_json
+        validate_tenhou_json(v)
+        return v
     for r in v["log"]:
         if not isinstance(r, list) or len(r) < 17 or not isinstance(r[0], list) or not isinstance(r[16], list):
             raise ValueError("국별 기록이 올바르지 않습니다.")
@@ -382,6 +386,8 @@ def public_fetch_error(error: Exception) -> tuple[int, dict]:
             'client_version': '공식 작혼 리소스 배포에서 현재 클라이언트 버전을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
             'account_unbound': '이 Yostar 인증 지역에 연결된 작혼 계정이 없습니다. 공식 작혼에서 계정 연결을 확인해 주세요.',
             'conversion': '패보는 받았지만 천봉 JSON 변환 검증에 실패했습니다.',
+            'record_id': '작혼에서 요청한 패보와 다른 패보를 반환했습니다.',
+            'record_shape': '작혼 패보의 대국 인원이나 좌석 정보를 확인할 수 없습니다.',
             'fetch_record': '작혼 서버에서 해당 패보를 읽지 못했습니다.',
         }.get(stage, '작혼 서버 연결 또는 패보 응답 검증에 실패했습니다.')
         if code == 151:

@@ -41,35 +41,40 @@ def validate_tenhou_json(payload: dict[str, Any]) -> TenhouSummary:
     replay_id = str(payload.get("ref") or "").strip()
     if not replay_id:
         raise InvalidTenhouJson("Tenhou/6 JSON 缺少 ref 牌谱 ID。")
+    rating_class = str(payload.get("ratingc") or "PF4")
+    if rating_class not in ("PF3", "PF4"):
+        raise InvalidTenhouJson("仅支持三人或四人立直麻将。")
+    players = 3 if rating_class == "PF3" else 4
     names = payload.get("name")
-    if not isinstance(names, list) or len(names) != 4 or not all(
+    if not isinstance(names, list) or len(names) != players or not all(
         isinstance(name, str) for name in names
     ):
-        raise InvalidTenhouJson("自定义牌谱仅支持四人立直麻将，name 必须包含 4 名玩家。")
+        raise InvalidTenhouJson(f"name 必须包含 {players} 名玩家。")
     logs = payload.get("log")
     if not isinstance(logs, list) or not logs:
         raise InvalidTenhouJson("Tenhou/6 JSON 的 log 必须包含至少一局。")
+    # Header, points, dora, ura, then three lists per seat and the result.
+    outcome = 4 + 3 * players
     for index, round_log in enumerate(logs):
-        if not isinstance(round_log, list) or len(round_log) < 17:
-            raise InvalidTenhouJson(f"第 {index + 1} 局不符合 Tenhou/6 的 17 段结构。")
+        if (not isinstance(round_log, list) or len(round_log) != outcome + 1
+                or not isinstance(round_log[outcome], (list, tuple)) or not round_log[outcome]):
+            raise InvalidTenhouJson(f"第 {index + 1} 局的牌谱结构不完整。")
         round_info = round_log[0]
         scores = round_log[1]
         if not isinstance(round_info, (list, tuple)) or len(round_info) < 3:
             raise InvalidTenhouJson(f"第 {index + 1} 局缺少场次信息。")
-        if not isinstance(scores, list) or len(scores) != 4:
-            raise InvalidTenhouJson(f"第 {index + 1} 局必须包含 4 名玩家的点数。")
-        for hand_index in (4, 7, 10, 13):
-            if not isinstance(round_log[hand_index], list):
-                raise InvalidTenhouJson(f"第 {index + 1} 局的配牌数据不完整。")
-    rating_class = str(payload.get("ratingc") or "")
-    if rating_class and rating_class != "PF4":
-        raise InvalidTenhouJson("自定义牌谱仅支持四人立直麻将（ratingc=PF4）。")
+        # tensoul pads sanma scores with a zero, but emits only three seat triplets.
+        if not isinstance(scores, list) or not (len(scores) == players or
+                (players == 3 and len(scores) == 4 and scores[3] == 0)):
+            raise InvalidTenhouJson(f"第 {index + 1} 局必须包含 {players} 名玩家的点数。")
+        if not all(isinstance(part, list) for part in round_log[4:outcome]):
+            raise InvalidTenhouJson(f"第 {index + 1} 局的配牌数据不完整。")
     title_raw = payload.get("title")
     title = str(title_raw[0]) if isinstance(title_raw, list) and title_raw else ""
     game_length = _game_length(payload, title, logs)
     return TenhouSummary(
         replay_id=replay_id,
-        player_count=4,
+        player_count=players,
         round_count=len(logs),
         game_length=game_length,
         title=title,

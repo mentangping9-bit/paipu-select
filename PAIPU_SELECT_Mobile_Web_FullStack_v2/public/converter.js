@@ -18,6 +18,24 @@
     return parseUrlJSON(s);
   }
 
+  // PF3 is exported as a single match. Never feed its 14-field hands to
+  // the four-player score repair, NAGA URL or Epsilon-Prism pipelines.
+  function sanmaRecord(data) {
+    if (!isObj(data) || data.ratingc !== 'PF3') return null;
+    const validHand = hand => Array.isArray(hand) && hand.length === 14 &&
+      hand.every(Array.isArray) && hand[0].length >= 3 &&
+      Number.isInteger(hand[0][0]) && hand[0][0] >= 0 && hand[0][0] < 16 &&
+      (hand[1].length === 3 || (hand[1].length === 4 && hand[1][3] === 0)) &&
+      hand[1].every(Number.isFinite) && typeof hand[13][0] === 'string';
+    if (!Array.isArray(data.name) || data.name.length !== 3 ||
+        !data.name.every(name => typeof name === 'string') ||
+        !Array.isArray(data.log) || !data.log.length || data.log.length > 120 ||
+        !data.log.every(validHand)) {
+      throw new Error('3인마작 패보의 좌석이나 국별 기록을 확인할 수 없습니다.');
+    }
+    return data;
+  }
+
   function parseText(source) {
     if (typeof source !== 'string') throw new Error('파일을 텍스트로 읽을 수 없습니다.');
     if (source.length > MAX_BYTES) throw new Error('10MB를 넘는 파일은 지원하지 않습니다.');
@@ -260,5 +278,5 @@
     const text = urlsForSelection(rounds, selectedIds, anonymous);
     return text ? text.split('\n').map(parseUrlJSON) : [];
   }
-  globalThis.NagaParser = Object.freeze({parseText, urlsForSelection, jsonForSelection, winSummary, isIncompleteWin, parseUrlJSON, collect, MAX_BYTES});
+  globalThis.NagaParser = Object.freeze({parseText, sanmaRecord, urlsForSelection, jsonForSelection, winSummary, isIncompleteWin, parseUrlJSON, collect, MAX_BYTES});
 })();

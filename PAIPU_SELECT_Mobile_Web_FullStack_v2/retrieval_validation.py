@@ -45,7 +45,7 @@ def validate(pool, admission, normalize_url, fetch, connections, *, revision=Non
         stage=getattr(error,'stage','unclassified')
         if stage not in ('fetch_record','oauth_auth','oauth_check','oauth_login','sdk_login',
                          'sdk_refresh','account_unbound','client_version','gateway','connection',
-                         'connection_result','conversion','record_shape','record_download','record_size'):
+                         'connection_result','conversion','record_id','record_shape','record_download','record_size'):
             stage='unclassified'
         code=getattr(error,'code',None)
         print('Replay reuse validation:',revision if re.fullmatch(r'[a-zA-Z0-9_-]{1,64}',revision) else 'invalid',

@@ -101,7 +101,7 @@ def run(pool,admission,normalize_url,fetch, *, revision=None,url=None,slots=None
                 stage=getattr(error,'stage','unclassified')
                 if stage not in ('fetch_record','oauth_auth','oauth_check','oauth_login','sdk_login',
                     'sdk_refresh','account_unbound','client_version','gateway','connection',
-                    'connection_result','conversion','record_shape','record_download','record_size'):
+                    'connection_result','conversion','record_id','record_shape','record_download','record_size'):
                     stage='unclassified'
                 code=getattr(error,'code',None)
                 outcome={'state':'failed','stage':stage,'code':code if type(code) is int else 0,
