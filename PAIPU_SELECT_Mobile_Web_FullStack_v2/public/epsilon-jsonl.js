@@ -30,7 +30,7 @@
     const members = JSON.stringify(names);
     const rule = {...source.rule};
     const ruleLabel = String(rule.disp || '');
-    if (/東南|东南|半荘|半庄|반장|hanchan|south/i.test(ruleLabel)) rule.disp = 'South';
+    if (/南喰|東南|东南|半荘|半庄|반장|hanchan|south/i.test(ruleLabel)) rule.disp = 'South';
     const seen = new Set();
     const log = rounds.map(round => {
       const [wind, honba] = round.sourceLog[0];

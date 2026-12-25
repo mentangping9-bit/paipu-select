@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import random
 import re
 import uuid
@@ -30,6 +31,7 @@ from ..models import (
 from ..tenhou import validate_tenhou_json
 from .yostar import YostarClient, YostarSession
 
+logger = logging.getLogger(__name__)
 MAX_REPLAY_BYTES = 16 * 1024 * 1024
 CN_GATEWAYS = (
     "wss://route-2.maj-soul.com/gateway",
@@ -347,51 +349,27 @@ def _valid_seats(head) -> bool:
             and len(accounts) == len(head.accounts) and accounts <= seats)
 
 
-# Match mode -> East-only / South. Three-player headers can use different
-# length codes, so normalize the label on the converter's private copy.
+# Match mode -> East-only / South. Kept here as a compatibility reference.
 HEAVENS_MODES = {501: 1, 502: 2, 503: 1, 504: 2}
 
 
 def _convert_record(record: pb.ResGameRecord) -> dict[str, Any]:
     try:
-        from tensoul.cfg import cfg
-        from tensoul.downloader import MajsoulPaipuDownloader
+        from . import tensoul_adapter
 
-        seats = len(record.head.result.players)
-        mode = record.head.config.meta.mode_id
-        missing_room = mode and str(mode) not in cfg['desktop']['matchmode']['map_']
-        if seats == 3 or missing_room:
-            match = pb.ResGameRecord()
-            match.CopyFrom(record)
-            record = match
-        if seats == 3:
-            # tensoul always reads the four-player rank.
-            for account in record.head.accounts:
-                if account.level3.id:
-                    account.level.CopyFrom(account.level3)
-        if missing_room:
-            # tensoul 0.1.8 indexes a fixed room-name table before reading the
-            # hands. Use its unlabeled path on a private copy, keeping the
-            # ranked red-five defaults and never changing global library data.
-            config = record.head.config
-            config.meta.mode_id = 0
-            config.meta.room_id = 0
-            config.meta.contest_uid = 0
-            if not config.mode.detail_rule.dora_count:
-                config.mode.detail_rule.dora_count = seats - 1
-            if mode in HEAVENS_MODES:
-                config.mode.mode = HEAVENS_MODES[mode]
-        payload = MajsoulPaipuDownloader()._handle_game_record(record)
-        if missing_room:
-            name = '天上の戦' if mode in HEAVENS_MODES else f'モード{mode}'
-            prefix = '三' if seats == 3 else ''
-            suffix = payload['rule']['disp'].removeprefix(prefix)
-            payload['rule']['disp'] = payload['title'][0] = prefix + name + suffix
+        payload = tensoul_adapter.convert(record)
     except (FileNotFoundError, ModuleNotFoundError) as exc:
         raise RemoteReplayError(
             "雀魂牌谱转换组件不完整，请更新或重新安装工具。"
         ) from exc
     except Exception as exc:  # tensoul exposes parser-specific exception types
+        head = record.head
+        logger.warning(
+            "Replay conversion failed mode=%d seats=%d category=%s",
+            head.config.meta.mode_id,
+            len(head.result.players),
+            type(exc).__name__,
+        )
         raise RemoteReplayError("雀魂牌谱转换为 Tenhou/6 JSON 失败。") from exc
     if not isinstance(payload, dict):
         raise RemoteReplayError("雀魂转换器返回了无效数据。")

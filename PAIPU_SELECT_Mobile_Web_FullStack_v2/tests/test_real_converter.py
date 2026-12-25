@@ -88,3 +88,40 @@ def test_actual_converter_output_is_json_normalized_and_frontend_readable(tmp_pa
     payload=tmp_path/'converted.json';payload.write_text(json.dumps(normalized))
     result=subprocess.run(['node',str(Path(__file__).with_name('check.js')),str(payload)],capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr
+
+
+def test_unknown_future_3p_mode_rank_and_yaku_convert_cleanly():
+    from ms import protocol_pb2 as pb
+    from tensoul.downloader import MajsoulPaipuDownloader
+
+    four = ResGameRecord.FromString(
+        base64.b64decode(Path(__file__).with_name('converter_record.res.b64').read_text()))
+    assert _convert_record(four) == MajsoulPaipuDownloader()._handle_game_record(four)
+
+    sanma = sanma_fixture()
+    sanma.head.config.meta.mode_id = 9999
+    sanma.head.config.mode.mode = 12
+    sanma.head.accounts[0].level3.id = 999999
+    wrapper = pb.Wrapper.FromString(sanma.data)
+    details = pb.GameDetailRecords.FromString(wrapper.data)
+    patched = False
+    for action in details.actions:
+        if not action.result:
+            continue
+        event = pb.Wrapper.FromString(action.result)
+        if event.name == '.lq.RecordHule':
+            hule = pb.RecordHule.FromString(event.data)
+            if hule.hules and hule.hules[0].fans:
+                hule.hules[0].fans[0].id = 999999
+                event.data = hule.SerializeToString()
+                action.result = event.SerializeToString()
+                patched = True
+                break
+    assert patched, 'expected at least one win fan in sanma fixture'
+    wrapper.data = details.SerializeToString()
+    sanma.data = wrapper.SerializeToString()
+
+    converted = check_tenhou(_convert_record(sanma))
+    assert converted['rule']['disp'] == converted['title'][0] == '三モード9999南喰'
+    assert converted['dan'][0] == ''
+    assert any('役#999999' in str(hand[-1]) for hand in converted['log'])

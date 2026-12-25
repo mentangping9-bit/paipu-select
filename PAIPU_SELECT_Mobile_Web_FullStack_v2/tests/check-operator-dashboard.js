@@ -132,6 +132,7 @@ assert.equal(nodes.usageAllVisitors.textContent,'0');
 assert.equal(nodes.usageAllVisitorsSince.textContent,'기록 없음');
 assert.ok(!html.includes('ricochet.cn') && !html.includes('리코셰'),'Public HTML must not advertise Ricochet attribution');
 assert.ok(html.includes('작혼 패보 직접 조회가 정상적으로 복구되었어요.'),'Restored direct lookup notice must be present');
+assert.ok(html.includes('id="updateNotes"') && html.includes('천외천') && html.includes('3인마작'),'Operator update notes with 3P and Tenkaiten entries must be present');
 // On a transition day, site submissions and direct service lookups are independent.
 D.clear();
 const site={first_day:'2026-12-17',visitors:10,history:[

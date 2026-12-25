@@ -11,3 +11,5 @@ services:
         value: 3.12.15
       - key: PUBLIC_HTTPS
         value: '1'
+      - key: PAIPU_REPLAY_QUEUE_ENABLED
+        value: 'true'

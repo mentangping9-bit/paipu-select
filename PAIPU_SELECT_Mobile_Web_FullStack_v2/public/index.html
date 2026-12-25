@@ -317,6 +317,24 @@
       <details class="copy-check"><summary>복사한 줄바꿈 확인</summary><p class="hint">URL을 복사한 뒤 아래 칸에 붙여넣으세요. 확인 내용은 외부로 전송되지 않습니다.</p><label class="field-label" for="copyCheckInput">복사 확인용 붙여넣기</label><textarea id="copyCheckInput" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea><p id="copyCheckStatus" class="hint" role="status" aria-live="polite"></p></details>
       <div class="result-actions bottom"><button id="editBtn" class="linkbtn" type="button">← 국 다시 선택</button><button id="jsonDownloadBtn" class="linkbtn" type="button">선택한 JSON 저장 ↓</button><button id="downloadBtn" class="linkbtn" type="button">URL TXT 저장 ↓</button></div>
     </section>
+    <section id="updateNotes" class="panel update-notes" aria-labelledby="updateNotesTitle">
+      <div class="update-notes-head">
+        <h2 id="updateNotesTitle">운영자 업데이트 소식</h2>
+        <span class="update-notes-badge">NEW</span>
+      </div>
+      <ol class="update-list">
+        <li class="update-item is-latest">
+          <div class="update-meta"><time datetime="2026-12-26">2026.12.26</time><span class="update-tag">천외천 지원</span></div>
+          <strong class="update-title">천외천 탁 패보 변환 지원 및 조회 대기열 복구</strong>
+          <p class="update-body">작혼 천외천 4인·3인 동풍전과 반장전 패보 변환을 지원합니다. 앞으로 새 대국 모드가 추가되어도 변환이 멈추지 않도록 보완했고, 요청이 몰릴 때 순서대로 처리되는 조회 대기열을 복구했습니다.</p>
+        </li>
+        <li class="update-item">
+          <div class="update-meta"><time datetime="2026-12-24">2026.12.24</time><span class="update-tag">3인마작 지원</span></div>
+          <strong class="update-title">3인마작 패보 및 전체 JSON · Epsilon-Prism JSONL 저장 지원</strong>
+          <p class="update-body">작혼 3인마작 패보 불러오기와 3인·4인 전체 패보 JSON 저장, 3인마작 Epsilon-Prism용 JSONL 변환 기능을 추가했습니다.</p>
+        </li>
+      </ol>
+    </section>
     <footer>
       <p>PAIPU SELECT · 비공식 팬 제작 도구 <span id="buildVersion"></span></p>
       <p>작혼, 천봉, NAGA와 제휴하지 않았습니다. JSON 파일은 브라우저에서만 처리됩니다. 작혼 링크 조회에는 변환 서버를 이용합니다.</p>
