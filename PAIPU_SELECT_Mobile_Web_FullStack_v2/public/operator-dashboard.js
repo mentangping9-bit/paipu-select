@@ -13,6 +13,8 @@ const rate=(successes,attempts)=>{
  const pct=Math.max(0,Math.min(100,(successes/attempts)*100));
  return (pct===0||pct===100?String(Math.round(pct)):pct.toFixed(1))+'%';
 };
+const limitLabel=n=>n?' · '+t('조회 제한 {n}건',{n:number(n)}):'';
+const loadedRate=row=>rate(row.successes,row.attempts-(row.limited||0));
 let snapshot=null, usageSnapshot=null, selectedUsageDay=null, expanded=null, refreshedAt=0;
 let currentView='direct', accountFilter='all', usageFailed=false;
 const directSeries=[
@@ -47,7 +49,8 @@ function detail(a){
  const b=snapshot.scheduler?.accounts?.[String(a.slot)];
  pair(list,'이메일',a.email);pair(list,'인증 지역',a.region.toUpperCase());
  pair(list,'오늘 성공 / 실패',number(a.usage?.today?.successes)+' / '+number(a.usage?.today?.failures));
- pair(list,'누적 성공 / 실패',number(a.usage?.total?.successes)+' / '+number(a.usage?.total?.failures)+' ('+rate(a.usage?.total?.successes||0,a.usage?.total?.attempts||0)+')');
+ pair(list,'누적 성공 / 실패',number(a.usage?.total?.successes)+' / '+number(a.usage?.total?.failures)+' ('+loadedRate(a.usage?.total||{})+')');
+ if(a.usage?.total?.limited)pair(list,'누적 조회 제한',number(a.usage.total.limited));
  pair(list,'마지막 조회',date(a.usage?.last_attempt_at));
  pair(list,'최근 실패',a.usage?.last_failure_at?date(a.usage.last_failure_at)+' · '+t('코드 {n}',{n:a.usage.last_error_code??'—'}):t('없음'));
  pair(list,'진행 중·결과 미확인',number(a.usage?.unfinished));
@@ -129,10 +132,12 @@ function sumDays(days){
   totals.visitors+=day.visitors;
   totals.attempts+=day.attempts;
   totals.successes+=day.successes;
+  if(day.limited!=null)totals.limited=(totals.limited||0)+day.limited;
   for(const [name,counts] of Object.entries(day.sources||{})){
    const entry=totals.sources[name]||={attempts:0,successes:0};
    entry.attempts+=counts.attempts;
    entry.successes+=counts.successes;
+   if(counts.limited!=null)entry.limited=(entry.limited||0)+counts.limited;
   }
  }
  return totals;
@@ -150,11 +155,11 @@ function renderUsageSummary(period,total){
  const todaySuccesses=latest?latest.successes:Object.values(usageSnapshot.sources||{}).reduce((s,r)=>s+(r.successes||0),0);
  $('usageTodayVisitors').textContent=number(todayVisitors);
  $('usageTodayReplays').textContent=todayAttempts>0
-  ?t('패보 입력 {a} · 성공 {s} ({rate})',{a:number(todayAttempts),s:number(todaySuccesses),rate:rate(todaySuccesses,todayAttempts)})
+  ?t('패보 입력 {a} · 성공 {s} ({rate})',{a:number(todayAttempts),s:number(todaySuccesses),rate:rate(todaySuccesses,todayAttempts-(latest?.limited||0))})+limitLabel(latest?.limited)
   :t('패보 입력 {a} · 성공 {s}',{a:number(todayAttempts),s:number(todaySuccesses)});
  $('usagePeriodVisitors').textContent=number(period.visitors);
  $('usagePeriodReplays').textContent=period.days
-  ?t('{n}일 합산 · 입력 {a} · 성공 {s}',{n:number(period.days),a:number(period.attempts),s:number(period.successes)})
+  ?t('{n}일 합산 · 입력 {a} · 성공 {s}',{n:number(period.days),a:number(period.attempts),s:number(period.successes)})+limitLabel(period.limited)
   :t('선택한 기간의 기록이 없습니다.');
  $('usageAllVisitors').textContent=number(total.visitors);
  const visitorSince=usageSnapshot.first_day;
@@ -163,7 +168,7 @@ function renderUsageSummary(period,total){
   ?t('{day}부터 {n}일 합산',{day:visitorSince,n:number(visitorDays)})
   :t('기록 없음');
  $('usageAllSuccesses').textContent=number(total.successes);
- $('usageAllReplaysDetail').textContent=t('입력 {a} · 성공률 {rate}',{a:number(total.attempts),rate:rate(total.successes,total.attempts)});
+ $('usageAllReplaysDetail').textContent=t('입력 {a} · 성공률 {rate}',{a:number(total.attempts),rate:loadedRate(total)})+limitLabel(total.limited);
 }
 function renderShareCell(cell,count,total){
  if(!cell)return;
@@ -189,12 +194,15 @@ function renderUsageDay(day,isAggregate=false){
  }
  const totalAttempts=day?(day.attempts??attempts):0;
  const totalSuccesses=day?(day.successes??successes):0;
+ const resolved=totalAttempts-(day?.limited||0);
+ $('usageSelectedFailures').textContent=day?number(resolved-totalSuccesses):'';
+ $('usageSelectedLimited').textContent=day?.limited==null?'—':number(day.limited);
  for(const row of rows){
   const counts=day?.sources?.[row.dataset.usageSource];
   const a=counts?.attempts||0, s=counts?.successes||0;
   row.cells[1].textContent=day?number(a):'';
   row.cells[2].textContent=day?number(s):'';
-  if(row.cells[3])row.cells[3].textContent=day?rate(s,a):'';
+  if(row.cells[3])row.cells[3].textContent=day?rate(s,a-(counts?.limited||0)):'';
   if(row.cells[4]){
    if(day)renderShareCell(row.cells[4],a,totalAttempts);
    else row.cells[4].textContent='';
@@ -202,12 +210,12 @@ function renderUsageDay(day,isAggregate=false){
  }
  $('usageSourceTotalAttempts').textContent=day?number(totalAttempts):'';
  $('usageSourceTotalSuccesses').textContent=day?number(totalSuccesses):'';
- if($('usageSourceTotalRate'))$('usageSourceTotalRate').textContent=day?rate(totalSuccesses,totalAttempts):'';
+ if($('usageSourceTotalRate'))$('usageSourceTotalRate').textContent=day?rate(totalSuccesses,resolved):'';
  if($('usageSourceTotalShare'))$('usageSourceTotalShare').textContent=day?(totalAttempts>0?'100%':'—'):'';
  const ratePill=$('usageSelectedRatePill');
  if(ratePill&&$('usageSelectedRate')){
   ratePill.hidden=!day||totalAttempts<=0;
-  $('usageSelectedRate').textContent=rate(totalSuccesses,totalAttempts);
+  $('usageSelectedRate').textContent=rate(totalSuccesses,resolved);
  }
 }
 
@@ -286,7 +294,7 @@ function renderDirectTrend(){
   mark(index);
   output.textContent=t('시도 {a} · 성공 {s} · 실패 {f}',{
    a:number(day.attempts),s:number(day.successes),f:number(day.failures),
-  });
+  })+limitLabel(day.limited);
  }
  for(const day of days)addChoice(picker,day.day,day.day);
  picker.onchange=()=>selectDay(picker.selectedIndex);
@@ -335,7 +343,7 @@ function renderTrend(){
  selectEntry(selectedUsageDay);
  $('usageTrendNote').textContent=t('그래프에서 날짜를 누르면 출처별 건수가 표시됩니다.');
  const table=el('table',undefined,'operator-daily'), header=table.createTHead().insertRow();
- for(const label of ['날짜','순 방문 브라우저','입력 시도','불러오기 성공','성공률']){
+ for(const label of ['날짜','순 방문 브라우저','입력 시도','불러오기 성공','실패','조회 제한','성공률']){
   const th=el('th',t(label));th.scope='col';header.append(th);
  }
  const body=table.createTBody();
@@ -346,7 +354,9 @@ function renderTrend(){
   row.insertCell().textContent=number(day.visitors);
   row.insertCell().textContent=number(day.attempts);
   row.insertCell().textContent=number(day.successes);
-  row.insertCell().textContent=rate(day.successes,day.attempts);
+  row.insertCell().textContent=number(day.attempts-day.successes-(day.limited||0));
+  row.insertCell().textContent=day.limited==null?'—':number(day.limited);
+  row.insertCell().textContent=loadedRate(day);
  }
  $('usageDailyTable').replaceChildren(table);
 }
@@ -416,9 +426,9 @@ function render(data, opts){
       :data.accounts.reduce((s,a)=>({today:s.today+(a.usage?.today?.attempts||0),total:s.total+(a.usage?.total?.attempts||0),success:s.success+(a.usage?.today?.successes||0),failure:s.failure+(a.usage?.today?.failures||0),totalSuccess:s.totalSuccess+(a.usage?.total?.successes||0),last:Math.max(s.last,a.usage?.last_attempt_at||0)}),{today:0,total:0,success:0,failure:0,totalSuccess:0,last:0});
  $('usageTodayTotal').textContent=number(total.today);$('usageAllTotal').textContent=number(total.total);
  $('usageTodayRate').textContent=rate(total.success,total.success+total.failure);
- $('usageTodayOutcomes').textContent=t('성공 {s} · 실패 {f}',{s:number(total.success),f:number(total.failure)});
+ $('usageTodayOutcomes').textContent=t('성공 {s} · 실패 {f}',{s:number(total.success),f:number(total.failure)})+limitLabel(summary?.today?.limited);
  if($('usageAllRate'))$('usageAllRate').textContent=total.total>0
-  ?t('성공률 {rate}',{rate:rate(total.totalSuccess,total.total)})
+  ?t('성공률 {rate}',{rate:rate(total.totalSuccess,total.total-(summary?.total?.limited||0))})+limitLabel(summary?.total?.limited)
   :t('집계 시작 이후');
  $('usageLastAttempt').textContent=date(total.last);
  const flow=$('operatorFlow');flow.replaceChildren();

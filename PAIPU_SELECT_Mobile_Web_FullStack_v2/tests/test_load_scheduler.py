@@ -162,6 +162,40 @@ def test_queue_waits_for_budget_without_retrying_provider_or_charging_again(stor
     assert calls==[start,start+60]
 
 
+def test_queue_uses_budget_eta_and_shares_repeated_submissions(storage):
+    from replay_admission import ReplayQueue
+    from test_replay_queue import eventually
+    import server
+    db, make, accounts, new = setup_pool(storage)
+    pool = new()
+    admission = ReplayAdmission(durable=make(), clock=lambda:db.now, global_per_minute=3, min_interval=20)
+    queue = ReplayQueue(admission, server.public_fetch_error, spacing=20, timing=pool.queue_timing)
+    calls = []
+    def submit(key, visitor):
+        lookup = pool.queued_fetch(URL, lambda *a: calls.append(key) or FIXTURE)
+        return queue.submit(key, visitor, lookup)[1]
+    base = db.now
+    first = submit('one', 'a')
+    eventually(lambda: queue.status(first['job'], 'a')[0] == 200)
+    second = submit('two', 'b')
+    assert second['wait_seconds'] == 60 and not second['cooldown']
+    assert submit('two', 'b')['job'] == second['job']
+    other = submit('two', 'c')
+    third = submit('three', 'd')
+    assert third['wait_seconds'] == 120
+    with queue.condition:
+        db.now = base+59
+        queue.condition.notify_all()
+    assert queue.status(second['job'], 'b')[1]['wait_seconds'] == 1
+    for i, ticket, visitor in [(1, second, 'b'), (2, third, 'd')]:
+        with queue.condition:
+            db.now = base+60*i
+            queue.condition.notify_all()
+        eventually(lambda: queue.status(ticket['job'], visitor)[0] == 200)
+    assert queue.status(other['job'], 'c')[0] == 200
+    assert calls == ['one', 'two', 'three']
+
+
 def test_rest_expiry_gives_a_real_recovery_opportunity_without_erasing_penalty():
     from types import SimpleNamespace
     owners=[SimpleNamespace(rate_limit_count=0,cooldown_until=0,unavailable_reason='',status=lambda:{'shared_ready':True}) for _ in range(2)]

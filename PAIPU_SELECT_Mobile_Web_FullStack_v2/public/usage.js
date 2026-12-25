@@ -26,7 +26,10 @@
  }
 
  globalThis.PaipuUsage = Object.freeze({
-  replay(source,success){send({source,success});return success;},
+  replay(source,success,limited=false){
+   send(limited ? {source,success,limited:true} : {source,success});
+   return success;
+  },
  });
  if(enabled && globalThis.crypto){
   const visit=()=>{

@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
+import pytest
 
 from daily_usage import DailyUsage
 from test_security import KEY, endpoint, request
@@ -13,10 +14,10 @@ def test_usage_history_uses_seoul_days_and_preserves_today_by_source(monkeypatch
     def query(sql, params, *, read):
         assert params == (dec10, date(2025, 12, 11))
         assert read
-        return [(dec8, None, 'visit', 2, 0), (dec8, None, 'miai', 3, 2),
-                (dec8, None, 'majsoul', 5, 4), (dec8, None, 'gokujan', 3, 1),
-                (dec8, dec8, 'visit', 2, 0), (dec8, dec8, 'miai', 3, 2),
-                (dec8, dec10, 'majsoul', 5, 4), (dec8, dec10, 'gokujan', 3, 1)]
+        return [(dec8, None, 'visit', 2, 0, None), (dec8, None, 'miai', 3, 2, None),
+                (dec8, None, 'majsoul', 5, 4, None), (dec8, None, 'gokujan', 3, 1, None),
+                (dec8, dec8, 'visit', 2, 0, None), (dec8, dec8, 'miai', 3, 2, None),
+                (dec8, dec10, 'majsoul', 5, 4, None), (dec8, dec10, 'gokujan', 3, 1, None)]
 
     monkeypatch.setattr(usage, '_query', query)
     result = usage.today()
@@ -50,8 +51,8 @@ def test_usage_history_limits_view_but_reports_older_first_day(monkeypatch):
     usage = DailyUsage(SimpleNamespace(driver=None, settings={}),
                        clock=lambda: datetime(2026, 12, 9, 15, 5, tzinfo=timezone.utc))
     monkeypatch.setattr(usage, '_query', lambda *a, **kw: [
-        (date(2024, 1, 1), None, 'visit', 120, 0),
-        (date(2024, 1, 1), None, 'majsoul', 45, 40),
+        (date(2024, 1, 1), None, 'visit', 120, 0, None),
+        (date(2024, 1, 1), None, 'majsoul', 45, 40, None),
     ])
     result = usage.today()
     assert result['first_day'] == '2024-01-01'
@@ -62,10 +63,32 @@ def test_usage_history_limits_view_but_reports_older_first_day(monkeypatch):
     assert result['totals']['sources']['majsoul'] == {'attempts': 45, 'successes': 40}
     assert len(result['history']) == 365
     assert result['history'][0]['day'] == '2025-12-11'
-    monkeypatch.setattr(usage, '_query', lambda *a, **kw: [(None, None, None, None, None)])
+    monkeypatch.setattr(usage, '_query', lambda *a, **kw: [(None, None, None, None, None, None)])
     result = usage.today()
     assert result['first_day'] is None and result['history'] == []
     assert result['totals']['days'] == 0 and result['totals']['visitors'] == 0 and result['totals']['attempts'] == 0
+
+
+def test_usage_limits_are_an_exclusive_subset_of_submissions(monkeypatch):
+    day = date(2026, 12, 26)
+    usage = DailyUsage(SimpleNamespace(driver=None, settings={}),
+                       clock=lambda: datetime(2026, 12, 26, tzinfo=timezone.utc))
+    writes = []
+    def query(sql, params, *, read=False):
+        if read:
+            return [(day, None, 'majsoul', 6, 3, 2), (day, day, 'majsoul', 6, 3, 2)]
+        writes.append(params)
+    monkeypatch.setattr(usage, '_query', query)
+    for ok, limited in [(True, False), (False, False), (False, True)]:
+        usage.record({'source':'majsoul', 'success':ok, 'limited':limited})
+    assert [w[-2:] for w in writes] == [(1, 0), (0, 0), (0, 1)]
+    for source, ok, limit in [('majsoul', True, True), ('miai', False, True), ('majsoul', False, 1)]:
+        with pytest.raises(ValueError):
+            usage.record({'source':source, 'success':ok, 'limited':limit})
+    result = usage.today()
+    for data in (result['history'][-1], result['totals']):
+        assert data['limited'] == 2 and data['attempts'] == 6 and data['successes'] == 3
+        assert data['sources']['majsoul']['limited'] == 2
 
 
 def test_direct_chart_preserves_retained_days_and_does_not_guess_missing_history():

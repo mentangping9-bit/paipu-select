@@ -43,7 +43,9 @@ def test_counts_survive_restart_token_refresh_and_failed_account_retry(database)
     status = reboot.operator_status()
     assert status['usage_persistent'] and status['usage_timezone']=='Asia/Seoul'
     assert status['usage_started_at']==1792710000
-    assert status['accounts'][0]['usage']['total']=={'attempts':1,'successes':0,'failures':1}
+    assert status['accounts'][0]['usage']['total']=={'attempts':1,'successes':0,'failures':0,'limited':1}
+    assert status['usage_summary']['today']=={'attempts':2,'successes':1,'failures':0,'limited':1}
+    assert status['daily_usage']['days'][-1]['limited']==1
     assert status['accounts'][0]['usage']['last_error_code']==540
     assert status['accounts'][1]['usage']['total']=={'attempts':1,'successes':1,'failures':0}
     assert status['accounts'][2]['usage']['total']=={'attempts':0,'successes':0,'failures':0}

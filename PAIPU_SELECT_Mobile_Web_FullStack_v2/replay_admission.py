@@ -212,19 +212,20 @@ class ReplayQueue:
     """One bounded FIFO worker; HTTP handlers only submit or read their own ticket.
 
     Queue state/results expire in memory. The durable SDK session is independent.
-    No polling operation calls the provider. Limited jobs retry only after a
-    shared cooldown, with at most three rate-limit responses. Account failures
+    No polling operation calls the provider. Local limits requeue the same
+    ticket. A provider 540 ends that job without another lookup. Account failures
     can try each configured slot once, up to twenty slots per replay.
     """
     def __init__(self, admission, error_mapper, *, spacing=6, cooldown=60,
                  max_pending=100, ttl=600, result_bytes=8*1024*1024, max_wait=1800, metadata=None,
-                 max_account_attempts=20):
+                 max_account_attempts=20, timing=None):
         self.admission, self.error_mapper = admission, error_mapper
         self.spacing, self.cooldown = spacing, cooldown
         self.max_pending, self.ttl, self.result_bytes = max_pending, ttl, result_bytes
         self.max_wait = max_wait
         self.max_account_attempts = max(1, min(20, max_account_attempts))
         self.metadata = metadata or (lambda:{})
+        self.timing = timing or (lambda: (0, 0))
         self.provider_pause_until = 0
         self.operator_interval_until = 0
         self.operator_interval_revision = 0
@@ -264,7 +265,7 @@ class ReplayQueue:
         marks = self.admission.upstream_marks
         while marks and marks[0] <= now-60:
             marks.popleft()
-        delay = max(0, self.pause_until-now, self.operator_interval_until-now)
+        delay = max(0, self.pause_until-now, self.operator_interval_until-now, self.timing()[0])
         if self.last_start is not None:
             delay = max(delay, self.last_start+self.spacing-now)
         if len(marks) >= self.admission.global_per_minute:
@@ -281,13 +282,13 @@ class ReplayQueue:
             position, seconds = 0, 0
         else:
             position = list(self.pending).index(key)+1
-            seconds = math.ceil(self._delay()+(position-1)*self.spacing)
+            seconds = math.ceil(self._delay()+(position-1)*max(self.spacing, self.timing()[1]))
         return 202, {'job':job['watchers'][visitor], 'state':job['state'],
                      'position':position, 'wait_seconds':seconds,
                      'waiting_count':len(self.pending), 'processing_count':int(self.running is not None),
                      'retrying':bool(job.get('retrying')), 'attempts':job['attempts'],
-                     'cooldown':self.pause_until > self.admission.clock(),
-                     'poll_after':2, 'limit_per_minute':self.admission.global_per_minute,
+                     'cooldown':self.provider_pause_until > self.admission.clock(),
+                     'poll_after':5 if seconds > 10 else 2, 'limit_per_minute':self.admission.global_per_minute,
                      **(self.metadata() if job['state']=='processing' else {})}
 
     def submit(self, key, visitor, fetch):

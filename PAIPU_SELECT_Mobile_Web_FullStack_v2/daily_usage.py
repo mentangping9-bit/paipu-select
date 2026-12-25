@@ -14,6 +14,9 @@ HISTORY_DAYS = 365
 
 def usage_event(body, day):
     source = body.get('source')
+    limited = body.get('limited', False)
+    if type(limited) is not bool or (limited and (source != 'majsoul' or body.get('success') is not False)):
+        raise ValueError('패보 집계 요청이 올바르지 않습니다.')
     if source == 'visit':
         browser = body.get('browser')
         if not isinstance(browser, str) or not VISITOR_ID.fullmatch(browser):
@@ -55,11 +58,12 @@ class DailyUsage:
                 """, (day, source, visitor, success))
         else:
             self._query("""
-                INSERT INTO paipu_private.daily_usage AS usage (day, source, visitor, attempts, successes)
-                VALUES (%s, %s, %s, 1, %s)
+                INSERT INTO paipu_private.daily_usage AS usage (day, source, visitor, attempts, successes, limited)
+                VALUES (%s, %s, %s, 1, %s, %s)
                 ON CONFLICT (day, source, visitor) DO UPDATE
-                SET attempts = usage.attempts + 1, successes = usage.successes + EXCLUDED.successes
-                """, (day, source, visitor, success))
+                SET attempts = usage.attempts + 1, successes = usage.successes + EXCLUDED.successes,
+                    limited = COALESCE(usage.limited, 0) + EXCLUDED.limited
+                """, (day, source, visitor, success, int(body.get('limited', False))))
 
     def today(self):
         day = self.clock().astimezone(SEOUL).date()
@@ -70,46 +74,54 @@ class DailyUsage:
             ), first_seen AS (
                 SELECT min(day) AS first_day FROM paipu_private.daily_usage, bounds WHERE day <= bounds.today
             ), all_time AS (
-                SELECT NULL::date AS day, source, sum(attempts)::bigint AS attempts, sum(successes)::bigint AS successes
+                SELECT NULL::date AS day, source, sum(attempts)::bigint AS attempts,
+                       sum(successes)::bigint AS successes, sum(limited)::bigint AS limited
                 FROM paipu_private.daily_usage, bounds WHERE day <= bounds.today GROUP BY source
             ), tallies AS (
-                SELECT day, source, sum(attempts)::bigint AS attempts, sum(successes)::bigint AS successes
+                SELECT day, source, sum(attempts)::bigint AS attempts,
+                       sum(successes)::bigint AS successes, sum(limited)::bigint AS limited
                 FROM paipu_private.daily_usage, bounds WHERE day BETWEEN bounds.start_day AND bounds.today
                 GROUP BY day, source
             ), combined AS (
-                SELECT day, source, attempts, successes FROM all_time
+                SELECT day, source, attempts, successes, limited FROM all_time
                 UNION ALL
-                SELECT day, source, attempts, successes FROM tallies
+                SELECT day, source, attempts, successes, limited FROM tallies
             )
-            SELECT first_day, day, source, attempts, successes FROM first_seen LEFT JOIN combined ON true
+            SELECT first_day, day, source, attempts, successes, limited FROM first_seen LEFT JOIN combined ON true
             """, (day, start), read=True)
         first_day = rows[0][0]
         by_day = {}
         all_counts = {}
-        for _, recorded_day, source, attempts, successes in rows:
+        for _, recorded_day, source, attempts, successes, limited in rows:
+            entry = {'attempts': attempts, 'successes': successes}
+            if limited is not None:
+                entry['limited'] = limited
             if recorded_day is not None:
-                by_day.setdefault(recorded_day, {})[source] = (attempts, successes)
+                by_day.setdefault(recorded_day, {})[source] = entry
             elif source is not None:
-                all_counts[source] = (attempts, successes)
+                all_counts[source] = entry
+        def restrictions(sources):
+            values = [row['limited'] for row in sources.values() if 'limited' in row]
+            return {'limited': sum(values)} if values else {}
         history = []
         if first_day is not None:
             current = max(start, first_day)
             while current <= day:
                 counts = by_day.get(current, {})
-                sources = {source: {'attempts': counts[source][0], 'successes': counts[source][1]}
-                           for source in SOURCES if source in counts}
+                sources = {source: counts[source] for source in SOURCES if source in counts}
                 history.append({'day': current.isoformat(),
-                                'visitors': counts.get('visit', (0, 0))[0],
+                                'visitors': counts.get('visit', {}).get('attempts', 0),
+                                **restrictions(sources),
                                 'attempts': sum(row['attempts'] for row in sources.values()),
                                 'successes': sum(row['successes'] for row in sources.values()),
                                 'sources': sources})
                 current += timedelta(days=1)
-        total_sources = {source: {'attempts': all_counts.get(source, (0, 0))[0],
-                                  'successes': all_counts.get(source, (0, 0))[1]}
+        total_sources = {source: all_counts.get(source, {'attempts': 0, 'successes': 0})
                          for source in SOURCES}
         totals = {
             'days': (day - first_day).days + 1 if first_day is not None else 0,
-            'visitors': all_counts.get('visit', (0, 0))[0],
+            'visitors': all_counts.get('visit', {}).get('attempts', 0),
+            **restrictions(total_sources),
             'attempts': sum(row['attempts'] for row in total_sources.values()),
             'successes': sum(row['successes'] for row in total_sources.values()),
             'sources': total_sources,

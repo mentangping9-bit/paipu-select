@@ -58,6 +58,20 @@ assert.equal(nodes.usageDaySelect.value,'2026-12-10');
 assert.deepEqual(source('miai'),['18','11']);
 assert.equal(nodes.usageSourceTotalAttempts.textContent,'18');
 assert.equal(nodes.usageSourceTotalSuccesses.textContent,'11');
+assert.equal(nodes.usageSelectedLimited.textContent,'—');
+const limitedDay={day:'2026-12-10',visitors:4,attempts:9,successes:5,limited:3,
+ sources:{majsoul:{attempts:9,successes:5,limited:3}}};
+D.renderUsage({first_day:limitedDay.day,history:[limitedDay]});
+for(const pick of [limitedDay.day,'period','all']){
+ nodes.usageDaySelect.value=pick;nodes.usageDaySelect.onchange();
+ assert.equal(nodes.usageSelectedLimited.textContent,'3');
+ assert.equal(nodes.usageSelectedFailures.textContent,'1');
+ assert.equal(nodes.usageSourceTotalRate.textContent,'83.3%');
+ assert.equal(sourceRate('majsoul'),'83.3%');
+}
+assert.match(nodes.usageAllReplaysDetail.textContent,/83.3%/);
+nodes.usageDaySelect.value=limitedDay.day;nodes.usageDaySelect.onchange();
+D.renderUsage({first_day:'2025-11-06',visitors:14,totals,history});
 nodes.usageDaySelect.value='all';nodes.usageDaySelect.onchange();
 assert.equal(nodes.operatorUsageVisitors.textContent,'1,000');
 assert.equal(nodes.operatorUsageVisitorsLabel.textContent,'일별 순 방문 합산');
