@@ -139,9 +139,12 @@
               <select id="usageDaySelect"></select>
               <div class="usage-day-pills">
                 <p class="usage-pill"><span id="operatorUsageVisitorsLabel">순 방문 브라우저</span> <strong id="operatorUsageVisitors"></strong></p>
+                <p class="usage-pill"><span>실패</span> <strong id="usageSelectedFailures"></strong></p>
+                <p class="usage-pill"><span>작혼 조회 제한</span> <strong id="usageSelectedLimited"></strong></p>
                 <p id="usageSelectedRatePill" class="usage-pill" hidden><span>성공률</span> <strong id="usageSelectedRate"></strong></p>
               </div>
             </div>
+            <p class="operator-caption">조회 제한은 입력 수에만 포함하고 실패 건수와 성공률 계산에서 제외합니다. 분리 집계 이전의 기록은 그대로 표시합니다.</p>
             <div class="operator-table-wrap">
               <table class="usage-table">
                 <thead><tr><th scope="col">패보 출처</th><th scope="col">입력 시도</th><th scope="col">불러오기 성공</th><th scope="col">성공률</th><th scope="col" class="usage-share-col">비중</th></tr></thead>

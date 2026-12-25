@@ -471,7 +471,7 @@ def operator_replay_test(text):
 
 replay_queue = ReplayQueue(replay_admission, public_fetch_error,
                            spacing=MIN_INTERVAL,
-                           max_pending=30,max_wait=600,
+                           max_pending=30,max_wait=1800, timing=service_pool.queue_timing,
                            metadata=lambda:{'account_slot':service_pool.active_slot or service_pool.last_slot},
                            max_account_attempts=len(service_pool.accounts))
 

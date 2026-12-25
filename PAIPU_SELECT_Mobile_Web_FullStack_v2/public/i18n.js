@@ -2,6 +2,13 @@
 (() => {
 'use strict';
 const messages = {
+  "작혼 조회 제한": {"en":"Mahjong Soul limits","ja":"雀魂の取得制限"},
+  "조회 제한": {"en":"Limited","ja":"取得制限"},
+  "누적 조회 제한": {"en":"Total limited","ja":"取得制限の累計"},
+  "조회 제한 {n}건": {"en":"Limited {n}","ja":"取得制限 {n}件"},
+  "조회 제한은 입력 수에만 포함하고 실패 건수와 성공률 계산에서 제외합니다. 분리 집계 이전의 기록은 그대로 표시합니다.": {"en":"Limited requests count as submissions and are excluded from failures and success rates. Earlier records are unchanged.","ja":"取得制限は入力数に含め、失敗数と成功率の計算から除外します。分別集計前の記録はそのまま表示します。"},
+  "접수 순서대로 자동으로 불러옵니다. 이 화면에서 기다려 주세요.": {"en":"Replays load automatically in order. Please keep this page open.","ja":"受付順に自動で読み込みます。この画面のままお待ちください。"},
+  "예상 대기 시간 약 {n}초": {"en":"Estimated wait about {n} seconds","ja":"待ち時間の目安は約{n}秒です。"},
   "전체 패보": {"en":"Full replay","ja":"全局の牌譜"},
   "4인마작 국별 제출 링크": {"en":"Four-player hand links","ja":"四人麻雀の局別リンク"},
   "3인·4인마작 JSON 저장": {"en":"3P and 4P JSON","ja":"三麻・四麻のJSON保存"},

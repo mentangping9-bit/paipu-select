@@ -196,7 +196,7 @@ These are **conservative application settings, not verified provider quotas**:
   do not constitute a statistical guarantee of safe provider capacity.
 - The existing 17-account / five-hour global stop remains unchanged. A 540 is
   returned once; even when FIFO is enabled, the failed replay is not cascaded
-  automatically through backup accounts. FIFO's production switch is unchanged.
+  automatically through backup accounts.
 - Bounded histories, credits, penalties and starts are encrypted in the existing
   usage row and claimed under the existing cross-process advisory lock before
   I/O. Re-enrollment and redeploys do not reset them. No new tables or services.
@@ -231,16 +231,19 @@ Pending tickets terminate with the same message instead of polling for hours.
 The notice doesn't disable cached-replay input or JSON upload. Operator status
 includes the current protected-pause state and active 540 account count.
 
-The FIFO queue, when enabled, is capped at 30 pending/running jobs and a
-ten-minute maximum wait. Duplicate replay requests are coalesced. A 540 waits
-at least 60 seconds before any queued retry, with at most three 540 responses per
-job; the 17-account global pause terminates retries. Neither polling nor waiting
-calls the provider. The queue remains in memory; a restart expires old tickets.
-No artificial provider failures or additional verification emails are needed to
-test these safeguards. Local tests use synthetic encrypted account records.
-`PAIPU_REPLAY_QUEUE_ENABLED` remains the operator's activation switch. Its previous
-production value was false; changing it to true needs explicit operator approval.
+With `PAIPU_REPLAY_QUEUE_ENABLED=true`, the FIFO queue accepts up to 30
+pending/running jobs with a 30-minute wait limit. Requests for the same game
+share one upstream lookup. The estimated wait reflects the account scheduler.
+Status polling and local budget waits consume no game lookups. A provider 540
+ends the current job and pauses further lookups. Restarting expires tickets.
 All account/global holds and the 3/min limit also apply in synchronous mode.
+
+Existing databases should apply [sql/add_usage_limits.sql](sql/add_usage_limits.sql)
+before this release. It adds a nullable count for limited requests. New installs
+use [sql/daily_usage.sql](sql/daily_usage.sql). Site submissions include limited
+requests, while failures and success rates exclude them. Account statistics
+track actual replay-stage 540 responses separately. Historical counts are
+unchanged because pre-upgrade errors had no reliable breakdown.
 
 ## v3.8.1 · request-driven connection reuse and durable replay cache
 

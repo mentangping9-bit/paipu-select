@@ -347,20 +347,46 @@ def _valid_seats(head) -> bool:
             and len(accounts) == len(head.accounts) and accounts <= seats)
 
 
+# Match mode -> East-only / South. Three-player headers can use different
+# length codes, so normalize the label on the converter's private copy.
+HEAVENS_MODES = {501: 1, 502: 2, 503: 1, 504: 2}
+
+
 def _convert_record(record: pb.ResGameRecord) -> dict[str, Any]:
     try:
+        from tensoul.cfg import cfg
         from tensoul.downloader import MajsoulPaipuDownloader
 
-        # tensoul reads the four-player rank unconditionally. Use the sanma
-        # rank when supplied, without modifying the original provider response.
-        if len(record.head.result.players) == 3:
+        seats = len(record.head.result.players)
+        mode = record.head.config.meta.mode_id
+        missing_room = mode and str(mode) not in cfg['desktop']['matchmode']['map_']
+        if seats == 3 or missing_room:
             match = pb.ResGameRecord()
             match.CopyFrom(record)
-            for account in match.head.accounts:
+            record = match
+        if seats == 3:
+            # tensoul always reads the four-player rank.
+            for account in record.head.accounts:
                 if account.level3.id:
                     account.level.CopyFrom(account.level3)
-            record = match
+        if missing_room:
+            # tensoul 0.1.8 indexes a fixed room-name table before reading the
+            # hands. Use its unlabeled path on a private copy, keeping the
+            # ranked red-five defaults and never changing global library data.
+            config = record.head.config
+            config.meta.mode_id = 0
+            config.meta.room_id = 0
+            config.meta.contest_uid = 0
+            if not config.mode.detail_rule.dora_count:
+                config.mode.detail_rule.dora_count = seats - 1
+            if mode in HEAVENS_MODES:
+                config.mode.mode = HEAVENS_MODES[mode]
         payload = MajsoulPaipuDownloader()._handle_game_record(record)
+        if missing_room:
+            name = '天上の戦' if mode in HEAVENS_MODES else f'モード{mode}'
+            prefix = '三' if seats == 3 else ''
+            suffix = payload['rule']['disp'].removeprefix(prefix)
+            payload['rule']['disp'] = payload['title'][0] = prefix + name + suffix
     except (FileNotFoundError, ModuleNotFoundError) as exc:
         raise RemoteReplayError(
             "雀魂牌谱转换组件不完整，请更新或重新安装工具。"

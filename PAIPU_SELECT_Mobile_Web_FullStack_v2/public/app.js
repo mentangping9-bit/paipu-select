@@ -158,7 +158,7 @@ function importClassic(data,original,title='모탈 Classic 패보'){
  }
  return success;
 }
-function countReplay(source,success){globalThis.PaipuUsage?.replay(source,success);}
+function countReplay(source,success,limited=false){globalThis.PaipuUsage?.replay(source,success,limited);}
 function humanResult(str){if(str==='和了')return t('화료');if(str==='流局')return t('유국');if(str==='不明')return t('종료 기록 불명');return str||t('결과 미상');}
 function renderRounds(){
  const box=$('roundList');box.replaceChildren();
@@ -233,25 +233,29 @@ function renderQueue(data){
  $('queueDetail').textContent=data.state==='processing'?t('작혼 패보를 가져와 변환하고 있습니다.'):
   (data.cooldown?t('작혼 조회 제한으로 잠시 쉬는 중입니다. 접수된 순서대로 자동 처리합니다.'):
   data.retrying?t('연결되지 않는 조회 계정을 건너뛰고 다른 계정으로 다시 시도합니다.'):
-  t('전체 분당 {n}건으로 순서대로 처리합니다. 다시 누르지 않아도 됩니다.',{n:data.limit_per_minute||3}))+
-  (data.wait_seconds>0?' '+t('조회 간격 대기: {n}초 이상',{n:data.wait_seconds}):'');
+  t('접수 순서대로 자동으로 불러옵니다. 이 화면에서 기다려 주세요.'))+
+  (data.wait_seconds>0?' '+t('예상 대기 시간 약 {n}초',{n:data.wait_seconds}):'');
  $('convertUrlBtn').textContent=data.state==='processing'?t('패보 처리 중'):t('대기열 {n}번째',{n:data.position||1});
 }
+const queueLimits=new Set(['SERVER_CONGESTED','OPERATOR_REPLAY_PAUSED','REPLAY_BUSY','REPLAY_QUEUE_FULL']);
 async function replayResponse(response){
  const data=await response.json().catch(()=>({}));
  if(!response.ok){
+  const limited=response.status===429||queueLimits.has(data.code)||
+   (response.status===408&&data.code==='REPLAY_QUEUE_EXPIRED')||data.server_code===540;
+  const failure=message=>Object.assign(new Error(message),{limited});
   if(data.code==='ACCESS_REQUIRED')location.replace('/');
   if(data.code==='SERVICE_MAINTENANCE')showMaintenance(true);
   if(response.status===429&&sharedMode){
    const seconds=Number(response.headers.get('Retry-After'));
    if(Number.isFinite(seconds)&&seconds>0){
     const time=seconds>=60?t('{n}분',{n:Math.ceil(seconds/60)}):t('{n}초',{n:seconds});
-    throw Error(t('새 작혼 패보는 {time} 후 다시 불러올 수 있습니다.',{time}));
+    throw failure(t('새 작혼 패보는 {time} 후 다시 불러올 수 있습니다.',{time}));
    }
   }
   if(!sharedMode&&(response.status===429||response.status===503))setReplayCooldown(data,response);
   if(response.status===401)await refreshAuth();
-  throw Error(apiError(data,response.status));
+  throw failure(apiError(data,response.status));
  }
  return data;
 }
@@ -324,7 +328,7 @@ async function loadFromUrl(){
  try{value=normalizedUrl(raw);}catch(e){
   alertError(sharedMode?t('지원하는 패보 링크나 JSON을 붙여넣어 주세요.'):i18n.error(e.message));return;
  }
- let success=false;
+ let success=false, limited=false;
  busy=true;updateConvertButton();
  try{
   const health=await backend.ready();
@@ -332,20 +336,29 @@ async function loadFromUrl(){
   const response=await fetch('/api/convert',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value}),signal:AbortSignal.timeout(timeout)});
   let data=await replayResponse(response);
   const deadline=Date.now()+35*60*1000;
+  let pollFailures=0;
   while(data.job){
    renderQueue(data);
    if(Date.now()>deadline)throw Error(t('대기 시간이 길어졌습니다. 잠시 후 다시 접수해 주세요.'));
    await new Promise(resolve=>setTimeout(resolve,Math.min(5,Math.max(2,Number(data.poll_after)||2))*1000));
-   const poll=await fetch('/api/convert/status?job='+encodeURIComponent(data.job),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
-   data=await replayResponse(poll);
+   // A mobile connection can briefly drop. Retry only the status read,
+   // never another submission or a completed conversion error.
+   try{
+    const poll=await fetch('/api/convert/status?job='+encodeURIComponent(data.job),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
+    data=await replayResponse(poll);
+    pollFailures=0;
+   }catch(error){
+    if(!(error instanceof TypeError||['TimeoutError','AbortError'].includes(error.name))||++pollFailures>2)throw error;
+   }
   }
   if(!sharedMode||mode==='url'&&$('paipuInput').value.trim()===raw)success=importData(data,'작혼 공유 패보');
  }catch(e){
+  limited=e.limited===true;
   if(sharedMode&&(mode!=='url'||$('paipuInput').value.trim()!==raw))return;
   const msg=e.name==='TimeoutError'||e.name==='AbortError'?t('서버 응답을 기다리는 중 연결이 끊겼습니다. 잠시 후 다시 접수해 주세요.'):i18n.error(e.message);
   if(e instanceof TypeError){$('backendDetail').textContent=t('변환 서버에 연결할 수 없습니다.');$('backendInfo').hidden=false;}
   alertError(msg);
- }finally{countReplay('majsoul',success);busy=false;queueSnapshot=null;$('queuePanel').hidden=true;updateConvertButton();}
+ }finally{countReplay('majsoul',success,limited);busy=false;queueSnapshot=null;$('queuePanel').hidden=true;updateConvertButton();}
 }
 async function copyOutput(){
  const el=$('outputArea');

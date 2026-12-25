@@ -336,6 +336,8 @@ class AccountPool:
                  registry=None, maintenance_default=False):
         self.accounts, self.clock, self.cooldown = accounts, clock, cooldown
         self.load_control = load_control
+        # Read-only timing hint for the FIFO. Persisted admission remains authoritative.
+        self.queue_window = (0, 0)
         self.cursor = 0
         self.lock = threading.RLock()
         self.active_slot = self.last_slot = self.last_success_slot = None
@@ -492,6 +494,10 @@ class AccountPool:
                         'unavailable_reason':a.unavailable_reason}
                         for i,a in enumerate(self.accounts) if not self.registry or a.configured]}
 
+    def queue_timing(self):
+        deadline, spacing = self.queue_window
+        return max(0, deadline - self.clock()), spacing
+
     def queued_fetch(self, text, fetch):
         # Each queued replay gets its own bounded set. A failed slot is never
         # tried twice for that replay, even if its short cooldown expires.
@@ -527,12 +533,16 @@ class AccountPool:
                 from paipu_vendor.mahjong_url_parser.models import AuthenticationRequired
                 raise AuthenticationRequired(self.accounts[0].region)
             if self.load_control:
-                selected, wait, _, _ = load_scheduler.plan(saved,self.accounts,eligible,self.clock(),self.cursor)
+                selected, wait, interval, _ = load_scheduler.plan(saved,self.accounts,eligible,self.clock(),self.cursor)
                 if selected is None:
+                    # ReplayQueue owns this pause so a new account can wake it.
+                    self.queue_window = (0, interval)
                     from replay_admission import ReplayLimited
                     raise ReplayLimited('ACCOUNT_LOAD_LIMITED',wait)
                 index, account = selected
-                load_scheduler.claim(saved,index+1,self.clock())
+                started = self.clock()
+                load_scheduler.claim(saved,index+1,started)
+                self.queue_window = (started+interval, interval)
             else:
                 index, account = min(eligible, key=lambda item:(item[0]-self.cursor)%len(self.accounts))
             if check_revision is not None:
@@ -650,7 +660,8 @@ class AccountPool:
                             account.vault.check_current(saved)
                         if self.load_control:
                             load_scheduler.outcome(saved,index+1,self.clock(),limited=(safe_stage=='fetch_record' and failure_code==540))
-                        account_usage.record(saved, index+1, 'failure', self.clock(), failure_code)
+                        account_usage.record(saved, index+1, 'failure', self.clock(), failure_code,
+                                             limited=safe_stage == 'fetch_record' and failure_code == 540)
                         if sdk_failure:
                             sdk_diagnostics.remember(saved, sdk_failure, index+1, self.clock())
                         if self.vault:

@@ -232,6 +232,10 @@ async def _read_record(lobby, replay_id, profile):
     try:
         return _convert_record(record)
     except RemoteReplayError as exc:
+        # Log only public game metadata, never the UUID, names or exception text.
+        print('Replay conversion failed:', 'mode', record.head.config.meta.mode_id,
+              'seats', len(record.head.result.players), 'reason', type(exc.__cause__).__name__,
+              flush=True)
         raise GameError("conversion") from exc
 
 
